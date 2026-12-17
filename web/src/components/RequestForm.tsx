@@ -1,7 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { ApiError, api, readCountry } from "@/lib/client";
 import { SITE } from "@/lib/site";
+
+const DRAFT = "pn_request_draft";
+const TEXT_FIELDS = ["type", "width", "height", "colors", "quantity", "needed_by", "notes"] as const;
 
 const MAX_FILE_MB = 25;
 const ACCEPT = ".png,.jpg,.jpeg,.svg,.ai,.pdf";
@@ -12,8 +17,29 @@ export function RequestForm() {
   const [fileName, setFileName] = useState<string>("");
   const [errors, setErrors] = useState<Errors>({});
   const [status, setStatus] = useState<string>("");
+  const [busy, setBusy] = useState(false);
+  const router = useRouter();
+  const form = useRef<HTMLFormElement>(null);
 
-  function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+  // After signing in, put back what the customer had typed (a file cannot be restored).
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(DRAFT);
+      if (!raw || !form.current) return;
+      const draft = JSON.parse(raw) as Record<string, string>;
+      for (const name of TEXT_FIELDS) {
+        const el = form.current.elements.namedItem(name);
+        if (name === "type" && el instanceof RadioNodeList) el.value = draft[name] ?? "embroidered";
+        else if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) el.value = draft[name] ?? "";
+      }
+      sessionStorage.removeItem(DRAFT);
+      setStatus("Welcome back. Please attach your artwork again, then send.");
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
     const next: Errors = {};
@@ -36,12 +62,37 @@ export function RequestForm() {
       setStatus("");
       return;
     }
-    // Sending requests arrives with accounts and the API (next build step).
-    setStatus("Looks good. Sign-in and sending are added in the next build step, so nothing is sent yet.");
+
+    const body = new FormData();
+    body.set("type", String(data.get("type")));
+    body.set("quantity", String(qty));
+    body.set("country", readCountry() ?? "UK");
+    for (const [field, name] of [["width", "width_mm"], ["height", "height_mm"], ["colors", "colors"], ["needed_by", "needed_by"], ["notes", "notes"]] as const) {
+      const v = String(data.get(field) ?? "").trim();
+      if (v) body.set(name, v);
+    }
+    if (file instanceof File && file.size > 0) body.set("artwork", file);
+
+    setBusy(true);
+    setStatus("");
+    try {
+      const created = await api<{ number: string }>("/api/v1/requests", { method: "POST", body });
+      router.push(`/account/requests/${created.number}`);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        const draft: Record<string, string> = {};
+        for (const name of TEXT_FIELDS) draft[name] = String(data.get(name) ?? "");
+        try { sessionStorage.setItem(DRAFT, JSON.stringify(draft)); } catch { /* ignore */ }
+        window.location.href = "/sign-in?next=/custom-request";
+        return;
+      }
+      setStatus((err as Error).message);
+      setBusy(false);
+    }
   }
 
   return (
-    <form className="form-card" onSubmit={onSubmit} noValidate aria-labelledby="form-title">
+    <form ref={form} className="form-card" onSubmit={onSubmit} noValidate aria-labelledby="form-title">
       <h2 id="form-title" className="form-card__title">CUSTOM PATCH REQUEST</h2>
 
       <fieldset className="type-grid">
@@ -115,7 +166,7 @@ export function RequestForm() {
       </label>
 
       {status && <p className="form-status" role="status">{status}</p>}
-      <button type="submit" className="btn btn--primary submit">Send my request</button>
+      <button type="submit" className="btn btn--primary submit" disabled={busy}>{busy ? "Sending..." : "Send my request"}</button>
       <p className="form-note">Sign in with an emailed code or Google to send.</p>
     </form>
   );

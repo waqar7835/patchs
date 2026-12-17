@@ -32,6 +32,54 @@ class Settings(BaseSettings):
     custom_lead_days: tuple[int, int] = (20, 25)
     deposit_percent: int = 30
 
+    # Security / sessions
+    secret_key: str = "dev-only-change-me"
+    session_days: int = 14
+    admin_emails: str = ""  # comma separated; these accounts get admin rights on sign-in
+    site_url: str = "http://localhost:3000"
+
+    # Sign-in
+    google_client_id: str = ""
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    mail_from: str = "Patch Needle <no-reply@patchneedle.com>"
+
+    # Payments / shipping (empty = feature reports "not configured")
+    stripe_secret_key: str = ""
+    stripe_webhook_secret: str = ""
+    shippo_api_key: str = ""
+    # Flat shipping per country in minor units. Placeholder until confirmed.
+    shipping_uk_minor: int = 399
+    shipping_us_minor: int = 499
+    ship_from_name: str = "Patch Needle"
+    ship_from_street1: str = ""
+    ship_from_city: str = ""
+    ship_from_zip: str = ""
+    ship_from_country: str = "GB"
+    ship_from_email: str = ""
+    ship_from_phone: str = ""
+    parcel_length_cm: float = 20
+    parcel_width_cm: float = 15
+    parcel_height_cm: float = 3
+    parcel_weight_g: float = 150
+
+    # Uploads
+    upload_dir: str = "./uploads"
+    max_upload_mb: int = 25
+
+    @property
+    def admin_email_set(self) -> set[str]:
+        return {e.strip().lower() for e in self.admin_emails.split(",") if e.strip()}
+
+    @property
+    def is_production(self) -> bool:
+        return self.environment == "production"
+
+    def shipping_minor(self, country: str) -> int:
+        return self.shipping_uk_minor if country == "UK" else self.shipping_us_minor
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]

@@ -1,0 +1,24 @@
+name: Ship to VPS
+description: Copy the compose files to the VPS and run deploy.sh
+inputs:
+  target: { required: true }
+  tag: { required: true }
+  host: { required: true }
+  user: { required: true }
+  key: { required: true }
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        KEY: ${{ inputs.key }}
+      run: |
+        install -m 600 /dev/null ~/id_deploy
+        printf '%s\n' "$KEY" > ~/id_deploy
+        SSH="ssh -i $HOME/id_deploy -o StrictHostKeyChecking=accept-new"
+        DEST="${{ inputs.user }}@${{ inputs.host }}"
+        DIR="/opt/patchneedle/${{ inputs.target }}"
+        $SSH "$DEST" "mkdir -p $DIR/deploy"
+        scp -i "$HOME/id_deploy" docker-compose.prod.yml "$DEST:$DIR/"
+        scp -i "$HOME/id_deploy" deploy/Caddyfile deploy/deploy.sh "$DEST:$DIR/deploy/"
+        $SSH "$DEST" "bash $DIR/deploy/deploy.sh ${{ inputs.target }} ${{ inputs.tag }}"

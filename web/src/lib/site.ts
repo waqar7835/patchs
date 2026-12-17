@@ -26,6 +26,7 @@ export type Product = {
   image: string;
   price: number | null;
   currency: string;
+  category?: string | null;
 };
 
 export const SAMPLE_PRODUCTS: Product[] = [

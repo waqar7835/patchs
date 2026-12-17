@@ -1,57 +1,50 @@
-# Patch Needle
+# Patch Needle (patchneedle.com)
 
-Online shop for ready-made patches (from 1 piece, volume discounts) and custom
-embroidered or DTF patches (from 100 pieces, quote-based). UK and USA.
+Monorepo: `web/` (Next.js 15, TypeScript) and `api/` (FastAPI, PostgreSQL), run with Docker Compose.
 
-## Layout
+## What is built
 
-| Folder | What it is |
+- **Storefront**: Home, Ready-made (category filters), Our process (FAQ), Track order, Custom request, cart, sign-in, account.
+- **Sign-in**: emailed 6-digit code, or Google. Orders and tracking are only visible when signed in.
+- **Back office** (`/admin`, accounts listed in `ADMIN_EMAILS`): products, per-country prices and stock, categories, volume discounts, ready-made orders (pack = buys the label), custom requests (quote, production steps, balance, ship).
+- **Payments**: Stripe Checkout. Ready-made: pay at checkout. Custom: 30% deposit after quote approval, balance before shipping.
+- **Labels**: Shippo (Royal Mail in the UK, USPS in the USA), bought when the order is marked packed or shipped.
+- **SEO**: per-page titles, descriptions, canonical URLs, Open Graph, JSON-LD, sitemap, robots, favicon from the logo.
+- **Security**: HttpOnly session cookie, hashed single-use login codes with attempt limits, rate limits, Origin check on writes, upload type/size/magic-byte checks, downloads never rendered inline, security headers and CSP, production refuses a weak `SECRET_KEY`.
+
+## Business rules (kept in one place)
+
+Ready-made: minimum 1, ships in 2 to 3 days, volume discount across the cart (admin editable, default 10/15/25/35/50% at 1/5/10/25/50 pieces).
+Custom: minimum 100, 20 to 25 days, 30% deposit after the quote is approved, balance before shipping.
+Prices include taxes. Countries: UK (GBP) and USA (USD), each with its own stock.
+
+## Run locally
+
+```bash
+cp .env.example .env        # adjust values
+docker compose up --build   # web http://localhost:3000, api http://localhost:8000
+```
+
+Without Docker: `cd api && pip install -r requirements.txt && alembic upgrade head && python -m app.seed && uvicorn app.main:app --reload`, then `cd web && npm ci && npm run dev`.
+With no SMTP configured, sign-in codes are written to the API log. Tests: `cd api && pytest`, `cd web && npm run lint && npm run build`.
+
+## Things you must provide before going live
+
+| What | Where |
 | --- | --- |
-| `web/` | Next.js (App Router, TypeScript): storefront pages |
-| `api/` | FastAPI + SQLAlchemy + Alembic, PostgreSQL |
-| `docker-compose.yml` | Local stack: db, api, web |
+| Stripe secret key and webhook secret (webhook URL `https://patchneedle.com/api/v1/webhooks/stripe`, event `checkout.session.completed`) | `.env` on the VPS |
+| Shippo API key and your ship-from address | `.env` |
+| SMTP details for sign-in and order emails | `.env` |
+| Google OAuth client id (optional, shows the Google button) | `.env` |
+| `ADMIN_EMAILS`, a 32+ character `SECRET_KEY`, `SITE_DOMAIN`, `SITE_URL` | `.env` |
+| Real prices and stock for each patch | Back office |
+| Flat shipping amounts (placeholders 3.99 GBP / 4.99 USD) | `SHIPPING_UK_MINOR`, `SHIPPING_US_MINOR` |
 
-## Run it locally (Docker)
+The Stripe, Shippo, Google and SMTP integrations are covered by tests using fakes. They have not been run against the live services, so do one test order in Stripe test mode and Shippo test mode before launch.
 
-```bash
-cp .env.example .env
-docker compose up --build
-```
+## Deploy (Contabo VPS)
 
-- Site: http://localhost:3000
-- API docs: http://localhost:8000/docs
-
-## Run it without Docker
-
-```bash
-# API (uses SQLite when DATABASE_URL is not set)
-cd api
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-alembic upgrade head && python -m app.seed
-uvicorn app.main:app --reload
-
-# Web
-cd web
-npm install
-npm run dev
-```
-
-The web app falls back to built-in sample products when the API is not
-running, so the pages always render.
-
-## Business rules (kept in `api/app/core/config.py`)
-
-- Ready-made: minimum 1 piece, ships in 2 to 3 days. Volume discount counted
-  across the whole cart: 1+ 10%, 5+ 15%, 10+ 25%, 25+ 35%, 50+ 50%.
-- Custom: minimum 100 pieces, 20 to 25 days. 30% deposit after the quote is
-  approved, balance before shipping.
-- Markets: UK (GBP) and USA (USD).
-
-## Build order
-
-1. Foundation and pages (this slice)
-2. Accounts (emailed code and Google) and admin catalog with per-country stock
-3. Ready-made checkout (Stripe) and shipping labels (Shippo)
-4. Custom requests, quotes, deposit and balance payments
-5. Order tracking, security checks and deployment
+- Push to `main`: tests run, images are built to GitHub Container Registry, and the **QA** stack is deployed.
+- Push a tag like `v1.0.0`: the same, then **production**, after a person approves it (add required reviewers to the `production` environment in GitHub).
+- GitHub secrets: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`. On the server create `/opt/patchneedle/qa/.env` and `/opt/patchneedle/prod/.env` (from `.env.example`). Caddy gets HTTPS certificates automatically.
+- Run QA and production on separate domains (set `SITE_DOMAIN` in each `.env`); two stacks on one server need different published ports or a shared Caddy, so confirm your layout before the first deploy.

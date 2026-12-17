@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { AddToCart } from "./AddToCart";
 import { DISCOUNT_TIERS, SITE, formatPrice, typeLabel, type Product } from "@/lib/site";
 
 function Spark({ style }: { style: React.CSSProperties }) {
@@ -28,7 +29,7 @@ export function Hero() {
         </p>
         <div className="hero__actions">
           <Link href="/custom-request" className="btn btn--primary">Start a custom request</Link>
-          <Link href="#ready-made" className="btn btn--ghost-light">Shop ready-made</Link>
+          <Link href="/ready-made" className="btn btn--ghost-light">Shop ready-made</Link>
         </div>
       </div>
       <div className="hero__cluster" role="img" aria-label="Three sample embroidered patches: Rose, Bolt and Eagle">
@@ -57,11 +58,12 @@ export function ReadyToShip({ products }: { products: Product[] }) {
               <span className="tag">{typeLabel(p.type)}</span>
               <h3 className="product__name">{p.name}</h3>
               <p className="product__price">{formatPrice(p.price, p.currency)}</p>
+              <AddToCart product={p} />
             </div>
           </li>
         ))}
       </ul>
-      <div className="see-all"><Link href="#">See all ready-made patches →</Link></div>
+      <div className="see-all"><Link href="/ready-made">See all ready-made patches →</Link></div>
     </section>
   );
 }

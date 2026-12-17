@@ -19,6 +19,7 @@ class PublicConfig(BaseModel):
     deposit_percent: int
     discount_tiers: list[DiscountTier]
     countries: dict[str, str]
+    google_client_id: str = ""
 
 
 class ProductOut(BaseModel):
@@ -29,3 +30,11 @@ class ProductOut(BaseModel):
     price: int | None  # minor units in the requested country's currency
     currency: str
     in_stock: int
+    category: str | None = None  # category slug
+
+
+class CategoryOut(BaseModel):
+    slug: str
+    name: str
+    description: str
+    count: int  # products on sale in the requested country

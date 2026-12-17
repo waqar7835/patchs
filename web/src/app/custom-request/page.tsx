@@ -1,13 +1,16 @@
 import type { Metadata } from "next";
+import { SeoText } from "@/components/SeoText";
+import { pageMetadata } from "@/lib/seo";
 import Image from "next/image";
 import { Footer, Header, TopBar } from "@/components/Chrome";
 import { RequestForm } from "@/components/RequestForm";
 import { SITE } from "@/lib/site";
 
-export const metadata: Metadata = {
-  title: "Custom patch request | Patch Needle",
-  description: `Tell us what you'd like us to make. Custom embroidered or DTF patches from ${SITE.customMinQty} pieces.`,
-};
+export const metadata: Metadata = pageMetadata({
+  title: "Custom patch request: embroidered or DTF from 100 pieces | Patch Needle",
+  description: `Send your artwork for a free quote on custom embroidered or DTF patches. From ${SITE.customMinQty} pieces, ready in ${SITE.customLeadDays} days, ${SITE.depositPercent}% deposit after you approve.`,
+  path: "/custom-request",
+});
 
 function Check() {
   return (
@@ -20,8 +23,8 @@ function Check() {
 export default function CustomRequestPage() {
   return (
     <div className="page">
-      <TopBar variant="request" />
-      <Header variant="request" />
+      <TopBar />
+      <Header active="custom" />
       <main id="main" className="request">
         <div className="request__left">
           <h1 className="request__title">Tell us what you&apos;d like us to make</h1>
@@ -38,6 +41,18 @@ export default function CustomRequestPage() {
         </div>
         <RequestForm />
       </main>
+      <SeoText title="Custom embroidered and DTF patches made from your artwork">
+        <p>
+          Tell us what you would like us to make. Upload your logo or design, choose embroidered or DTF, give us a size,
+          colour count and quantity (minimum {SITE.customMinQty}), and we reply with a quote. Nothing is charged until you
+          approve it.
+        </p>
+        <p>
+          After you approve, a {SITE.depositPercent}% deposit starts production, which takes {SITE.customLeadDays} days.
+          The balance is paid before your patches ship with tracking. See <a href="/our-process">our process</a> for every
+          step, or <a href="/ready-made">shop ready-made patches</a> if you need fewer than {SITE.customMinQty}.
+        </p>
+      </SeoText>
       <Footer />
     </div>
   );
