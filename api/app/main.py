@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.core.config import get_settings
-from app.routers import admin, auth, custom, public, shop
+from app.routers import admin, auth, contact, custom, public, shop
 
 settings = get_settings()
 
@@ -52,4 +52,5 @@ app.include_router(public.router)
 app.include_router(auth.router)
 app.include_router(shop.router)
 app.include_router(custom.router)
+app.include_router(contact.router)
 app.include_router(admin.router)

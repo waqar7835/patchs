@@ -16,7 +16,7 @@ type Req = {
 };
 type Tier = { min_quantity: number; percent: number };
 
-const TABS = ["Products", "Categories", "Discounts", "Orders", "Custom requests"] as const;
+const TABS = ["Products", "Categories", "Discounts", "Orders", "Custom requests", "Messages"] as const;
 type Tab = (typeof TABS)[number];
 
 const major = (n: number | null) => (n == null ? "" : (n / 100).toFixed(2));
@@ -55,6 +55,7 @@ export function Admin() {
       {tab === "Discounts" && <Discounts run={run} />}
       {tab === "Orders" && <Orders run={run} />}
       {tab === "Custom requests" && <Requests run={run} />}
+      {tab === "Messages" && <Messages run={run} />}
     </div>
   );
 }
@@ -223,6 +224,26 @@ function Requests({ run }: { run: Run }) {
           {next[r.status] && <button className="btn btn--primary btn--small" onClick={() => run(() => post(`/api/v1/admin/requests/${r.number}/advance`, { to: next[r.status][0] })).then(reload)}>{next[r.status][1]}</button>}
           {r.status === "balance_paid" && (<><span className="row__date">{addr(r.ship_to)}</span><button className="btn btn--primary btn--small" onClick={() => run(() => post(`/api/v1/admin/requests/${r.number}/ship`), "Shipped. Label bought and the customer emailed.").then(reload)}>Buy label and ship</button></>)}
           {r.tracking_number && <span>Tracking {r.tracking_number}</span>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+type Msg = { id: number; name: string; email: string; whatsapp: string; message: string; handled: boolean; created_at: string };
+
+function Messages({ run }: { run: Run }) {
+  const [rows, reload] = useList<Msg>("/api/v1/admin/messages");
+  if (!rows.length) return <p className="empty">No messages yet.</p>;
+  return (
+    <ul className="rows">
+      {rows.map((m) => (
+        <li key={m.id} className="row row--plain row--wrap">
+          <span><strong>{m.name}</strong> · <a href={`mailto:${m.email}`}>{m.email}</a>
+            {m.whatsapp && <> · <a href={`https://wa.me/${m.whatsapp.replace(/\D/g, "")}`} rel="noopener noreferrer" target="_blank">WhatsApp {m.whatsapp}</a></>}
+            {" "}· {new Date(m.created_at).toLocaleString("en-GB")}</span>
+          <span style={{ whiteSpace: "pre-wrap" }}>{m.message}</span>
+          <label className="check"><input type="checkbox" checked={m.handled} onChange={(e) => run(() => api(`/api/v1/admin/messages/${m.id}`, { method: "PATCH", body: JSON.stringify({ handled: e.target.checked }) })).then(reload)} /> Handled</label>
         </li>
       ))}
     </ul>

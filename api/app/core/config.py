@@ -44,6 +44,7 @@ class Settings(BaseSettings):
     smtp_port: int = 587
     smtp_user: str = ""
     smtp_password: str = ""
+    contact_email: str = ""  # where new contact messages are emailed (empty = stored only)
     mail_from: str = "Patch Needle <no-reply@patchneedle.com>"
 
     # Payments / shipping (empty = feature reports "not configured")

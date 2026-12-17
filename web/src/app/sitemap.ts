@@ -9,6 +9,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { path: "/ready-made", priority: 0.9 },
     { path: "/custom-request", priority: 0.9 },
     { path: "/our-process", priority: 0.7 },
+    { path: "/contact", priority: 0.5 },
     { path: "/track-order", priority: 0.3 },
     ...cats.map((c) => ({ path: `/ready-made?category=${c.slug}`, priority: 0.7 })),
   ];

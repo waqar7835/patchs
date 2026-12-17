@@ -54,6 +54,7 @@ export function Footer() {
         <Link href="/our-process">Our process</Link>
         <Link href="/track-order">Track order</Link>
         <Link href="/custom-request">Custom request</Link>
+        <Link href="/contact">Contact</Link>
       </nav>
       <CountryLabel />
     </footer>

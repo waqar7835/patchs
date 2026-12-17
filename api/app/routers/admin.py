@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.config import COUNTRIES, Settings, get_settings
 from app.db import get_db
 from app.deps import admin_user
-from app.models import Category, CustomRequest, Order, Product, ProductStock, User
+from app.models import Category, ContactMessage, CustomRequest, Order, Product, ProductStock, User
 from app.routers.custom import artwork_response, request_out
 from app.routers.shop import order_out
 from app.services import mailer
@@ -366,3 +366,29 @@ def admin_artwork(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> FileResponse:
     return artwork_response(_req(db, number), settings)
+
+
+# ------------------------------------------------------------------ contact messages
+
+@router.get("/messages")
+def list_messages(db: Annotated[Session, Depends(get_db)]) -> list[dict]:
+    rows = db.scalars(select(ContactMessage).order_by(ContactMessage.id.desc()).limit(200)).all()
+    return [
+        {"id": m.id, "name": m.name, "email": m.email, "whatsapp": m.whatsapp, "message": m.message,
+         "handled": m.handled, "created_at": m.created_at.isoformat()}
+        for m in rows
+    ]
+
+
+class HandledIn(BaseModel):
+    handled: bool
+
+
+@router.patch("/messages/{message_id}")
+def mark_message(message_id: int, body: HandledIn, db: Annotated[Session, Depends(get_db)]) -> dict:
+    m = db.get(ContactMessage, message_id)
+    if not m:
+        raise HTTPException(status_code=404, detail="Message not found.")
+    m.handled = body.handled
+    db.commit()
+    return {"id": m.id, "handled": m.handled}
