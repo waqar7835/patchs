@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { SeoText } from "@/components/SeoText";
 import { pageMetadata } from "@/lib/seo";
 import Image from "next/image";
+import Link from "next/link";
 import { Footer, Header, TopBar } from "@/components/Chrome";
 import { RequestForm } from "@/components/RequestForm";
 import { SITE } from "@/lib/site";
@@ -49,8 +50,8 @@ export default function CustomRequestPage() {
         </p>
         <p>
           After you approve, a {SITE.depositPercent}% deposit starts production, which takes {SITE.customLeadDays} days.
-          The balance is paid before your patches ship with tracking. See <a href="/our-process">our process</a> for every
-          step, or <a href="/ready-made">shop ready-made patches</a> if you need fewer than {SITE.customMinQty}.
+          The balance is paid before your patches ship with tracking. See <Link href="/our-process">our process</Link> for every
+          step, or <Link href="/ready-made">shop ready-made patches</Link> if you need fewer than {SITE.customMinQty}.
         </p>
       </SeoText>
       <Footer />
