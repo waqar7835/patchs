@@ -42,9 +42,9 @@ With no SMTP configured, sign-in codes are written to the API log. Tests: `cd ap
 
 The Stripe, Shippo, Google and SMTP integrations are covered by tests using fakes. They have not been run against the live services, so do one test order in Stripe test mode and Shippo test mode before launch.
 
-## Deploy (Contabo VPS)
+## Deploy (Contabo VPS, production only)
 
-- Push to `main`: tests run, images are built to GitHub Container Registry, and the **QA** stack is deployed.
-- Push a tag like `v1.0.0`: the same, then **production**, after a person approves it (add required reviewers to the `production` environment in GitHub).
-- GitHub secrets: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`. On the server create `/opt/patchneedle/qa/.env` and `/opt/patchneedle/prod/.env` (from `.env.example`). Caddy gets HTTPS certificates automatically.
-- Run QA and production on separate domains (set `SITE_DOMAIN` in each `.env`); two stacks on one server need different published ports or a shared Caddy, so confirm your layout before the first deploy.
+- Pushes to `main` and pull requests run the tests (`ci.yml`).
+- Push a tag like `v1.0.0` to release: tests run, images are built to GitHub Container Registry, then **production** is deployed after a person approves it (add required reviewers to the `production` environment in GitHub).
+- GitHub secrets: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`. On the server create `/opt/patchneedle/prod/.env` (from `.env.example`) and make the images pullable (`docker login ghcr.io` on the VPS, or make the packages public). Caddy gets the HTTPS certificate automatically for `SITE_DOMAIN`; DNS for the domain must already point to the VPS.
+- QA is switched off. To bring it back later, add a `deploy-qa` job (target `qa`) triggered from `main`, on its own domain.
