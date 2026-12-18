@@ -44,7 +44,22 @@ The Stripe, Shippo, Google and SMTP integrations are covered by tests using fake
 
 ## Deploy (Contabo VPS, production only)
 
-- Pushes to `main` and pull requests run the tests (`ci.yml`).
-- Push a tag like `v1.0.0` to release: tests run, images are built to GitHub Container Registry, then **production** is deployed after a person approves it (add required reviewers to the `production` environment in GitHub).
-- GitHub secrets: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`. On the server create `/opt/patchneedle/prod/.env` (from `.env.example`) and make the images pullable (`docker login ghcr.io` on the VPS, or make the packages public). Caddy gets the HTTPS certificate automatically for `SITE_DOMAIN`; DNS for the domain must already point to the VPS.
-- QA is switched off. To bring it back later, add a `deploy-qa` job (target `qa`) triggered from `main`, on its own domain.
+Layout on the server:
+
+- One **shared Caddy** (in `/opt/apps/proxy`) owns ports 80/443 and does HTTPS for every site. It reaches this site over the external Docker network `proxy` using the aliases `patchneedle-prod-api` (port 8000) and `patchneedle-prod-web` (port 3000). Nothing in this repo publishes a host port.
+- This site lives in `/opt/apps/patchneedle/prod` (compose project `patchneedle-prod`).
+- The database is **Neon** (no database container).
+
+Release flow: push a tag like `v1.0.0` -> tests -> images built and pushed to GitHub Container Registry -> deploy to production after a person approves it in the `production` environment. Pushes to `main` and pull requests only run the tests.
+
+**One-time setup**
+
+1. GitHub, Settings, Secrets and variables, Actions: add `VPS_HOST`, `VPS_USER` (`deploy`), `VPS_SSH_KEY` (private key, its public half in the server user's `authorized_keys`) and `VPS_KNOWN_HOSTS` (the server's host key line, from `ssh-keyscan -t ed25519 <host>` run from a machine you trust). Host-key checking is strict, so a wrong value stops the deploy instead of trusting a stranger.
+2. GitHub, Settings, Environments: create `production` and add yourself as a required reviewer.
+3. On the server, create `/opt/apps/patchneedle/prod/.env` from the production section of `.env.example` (permissions `600`). Needed keys: `ENVIRONMENT`, `SECRET_KEY`, `DATABASE_URL`, `SITE_URL`, `SITE_DOMAIN`, `CORS_ORIGINS`, `ADMIN_EMAILS`. SMTP, Stripe, Shippo and Google keys can stay empty until you set them up.
+4. Neon: use the **direct** connection string (not `-pooler`), because migrations run when the API starts.
+5. Add the Caddy blocks: paste `deploy/caddy-site.txt` into the shared Caddy's config in `/opt/apps/proxy` and reload it (for example `docker exec <caddy-container> caddy reload --config /etc/caddy/Caddyfile`). The workflow never touches Caddy. DNS for `patchneedle.com` and `www.patchneedle.com` must point to the VPS first.
+
+**What a deploy does:** the workflow copies only `docker-compose.prod.yml` and `deploy/deploy.sh` to the server, then runs the script over SSH. The script logs in to ghcr.io with a short-lived token sent over stdin (and always logs out), pulls the images, runs `docker compose up -d --remove-orphans`, prunes old images and checks `https://$SITE_DOMAIN/health`. If the check fails it prints the API logs.
+
+**Until SMTP is configured**, sign-in codes are not emailed and only appear in the API log (the API logs a warning at startup). Set the `SMTP_*` keys before opening the shop to customers.

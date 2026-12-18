@@ -1,0 +1,30 @@
+# Site blocks for the SHARED Caddy on the server (in /opt/apps/proxy).
+# Paste these into that Caddy's config by hand, then reload Caddy. This file is NOT mounted by
+# compose and NOT copied by the deploy workflow.
+# The aliases patchneedle-prod-api / patchneedle-prod-web exist on the external Docker network "proxy".
+
+patchneedle.com {
+	encode gzip zstd
+	request_body {
+		max_size 30MB
+	}
+
+	handle /api/* {
+		reverse_proxy patchneedle-prod-api:8000
+	}
+	handle /health {
+		reverse_proxy patchneedle-prod-api:8000
+	}
+	handle {
+		reverse_proxy patchneedle-prod-web:3000
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+}
+
+www.patchneedle.com {
+	redir https://patchneedle.com{uri} permanent
+}

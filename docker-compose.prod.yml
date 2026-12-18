@@ -1,56 +1,47 @@
-# Production / QA stack for the Contabo VPS.
-# Images come from GitHub Container Registry; IMAGE_TAG picks the build (a commit for QA,
-# a v* tag for production). Only Caddy is exposed to the internet.
-services:
-  db:
-    image: postgres:16-alpine
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB}
-    volumes:
-      - dbdata:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
+# Production stack for the Contabo VPS (/opt/apps/patchneedle/prod).
+#
+# - The database is Neon (external), so there is no db container.
+# - HTTPS and routing are done by the ONE shared Caddy that already runs on the server. It reaches
+#   this site over the external Docker network "proxy", using the unique aliases below
+#   (never the bare service names "api" / "web": other projects use those on that network).
+# - Nothing here publishes a host port.
+# Images come from GitHub Container Registry; IMAGE_TAG is the release tag (for example v1.0.0).
+name: patchneedle-prod
 
+services:
   api:
     image: ghcr.io/waqar7835/patchs-api:${IMAGE_TAG}
     restart: unless-stopped
     env_file: .env
-    depends_on:
-      db:
-        condition: service_healthy
     command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
     volumes:
       - uploads:/app/uploads
+    networks:
+      default:
+      proxy:
+        aliases:
+          - patchneedle-prod-api
 
   web:
     image: ghcr.io/waqar7835/patchs-web:${IMAGE_TAG}
     restart: unless-stopped
-    env_file: .env
-    depends_on:
-      - api
-
-  caddy:
-    image: caddy:2-alpine
-    restart: unless-stopped
-    ports:
-      - "80:80"
-      - "443:443"
+    # The website needs only these two values, so it does not get the whole .env (no secrets).
+    # API_URL is used by the server-side rendering inside this container to reach the API
+    # (the browser's /api calls are routed by Caddy and do not use it).
     environment:
-      SITE_DOMAIN: ${SITE_DOMAIN}
-    volumes:
-      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddydata:/data
+      SITE_URL: ${SITE_URL:-https://patchneedle.com}
+      API_URL: http://patchneedle-prod-api:8000
     depends_on:
-      - web
       - api
+    networks:
+      default:
+      proxy:
+        aliases:
+          - patchneedle-prod-web
+
+networks:
+  proxy:
+    external: true
 
 volumes:
-  dbdata:
   uploads:
-  caddydata:

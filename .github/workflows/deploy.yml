@@ -36,11 +36,13 @@ jobs:
         with:
           context: api
           push: true
+          provenance: false
           tags: ghcr.io/${{ github.repository_owner }}/patchs-api:${{ steps.t.outputs.tag }}
       - uses: docker/build-push-action@v6
         with:
           context: web
           push: true
+          provenance: false
           tags: ghcr.io/${{ github.repository_owner }}/patchs-web:${{ steps.t.outputs.tag }}
 
   deploy-prod:
@@ -57,3 +59,6 @@ jobs:
           host: ${{ secrets.VPS_HOST }}
           user: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
+          known_hosts: ${{ secrets.VPS_KNOWN_HOSTS }}
+          registry_user: ${{ github.actor }}
+          registry_token: ${{ github.token }}

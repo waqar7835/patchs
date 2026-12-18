@@ -7,7 +7,9 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
-RUN useradd --create-home appuser && chown -R appuser /app
+# /app/uploads must exist and belong to appuser before the switch, so a named volume mounted
+# there is writable (a new named volume copies the image folder's owner).
+RUN useradd --create-home appuser && mkdir -p /app/uploads && chown -R appuser /app
 USER appuser
 
 EXPOSE 8000

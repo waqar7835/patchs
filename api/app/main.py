@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -9,6 +11,12 @@ settings = get_settings()
 
 if settings.is_production and (len(settings.secret_key) < 32 or settings.secret_key.startswith("dev-only")):
     raise RuntimeError("SECRET_KEY must be a random value of at least 32 characters in production.")
+
+if settings.is_production and not settings.smtp_host:
+    logging.getLogger("uvicorn.error").warning(
+        "SMTP_HOST is empty in production: no emails are sent. Sign-in codes will only appear in "
+        "this log, so customers cannot sign in by email until SMTP is configured."
+    )
 
 app = FastAPI(
     title="Patch Needle API",
