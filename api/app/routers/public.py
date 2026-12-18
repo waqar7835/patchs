@@ -1,6 +1,6 @@
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import HTTPException, APIRouter, Depends, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -73,6 +73,37 @@ def list_products(
         )
         for p, qty in rows
     ]
+
+
+@router.get("/api/v1/products/{slug}", response_model=ProductOut)
+def get_product(
+    slug: str,
+    db: Annotated[Session, Depends(get_db)],
+    country: Annotated[Literal["UK", "US"], Query()] = "UK",
+) -> ProductOut:
+    row = db.execute(
+        select(Product, ProductStock.quantity)
+        .join(ProductStock, ProductStock.product_id == Product.id)
+        .where(
+            Product.slug == slug,
+            Product.active.is_(True),
+            ProductStock.country == country,
+            ProductStock.quantity > 0,
+        )
+    ).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="This patch is not available.")
+    p, qty = row
+    return ProductOut(
+        slug=p.slug,
+        name=p.name,
+        type=p.type,
+        image=p.image,
+        price=p.price_gbp if country == "UK" else p.price_usd,
+        currency=COUNTRIES[country],
+        in_stock=qty,
+        category=p.category.slug if p.category else None,
+    )
 
 
 @router.get("/api/v1/categories", response_model=list[CategoryOut])

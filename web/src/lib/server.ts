@@ -31,3 +31,7 @@ export async function getProducts(country: Country, category?: string): Promise<
 export async function getCategories(country: Country): Promise<Category[]> {
   return (await get<Category[]>(`/api/v1/categories?country=${country}`)) ?? [];
 }
+
+export async function getProduct(country: Country, slug: string): Promise<Product | null> {
+  return get<Product>(`/api/v1/products/${encodeURIComponent(slug)}?country=${country}`);
+}

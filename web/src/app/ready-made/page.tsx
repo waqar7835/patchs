@@ -98,7 +98,7 @@ export default async function ReadyMadePage({ searchParams }: Props) {
                 <div className="product__inner">
                   <Image className="product__img" src={p.image} alt={`${p.name} patch`} width={140} height={160} />
                   <span className="tag">{typeLabel(p.type)}</span>
-                  <h2 className="product__name">{p.name}</h2>
+                  <h2 className="product__name"><Link href={`/ready-made/${p.slug}`}>{p.name}</Link></h2>
                   <p className="product__price">{formatPrice(p.price, p.currency)}</p>
                   <AddToCart product={p} />
                 </div>

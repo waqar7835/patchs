@@ -149,3 +149,12 @@ def test_categories_filter_and_admin_management(env, admin, anon):
 
 def test_category_endpoints_need_admin(buyer):
     assert buyer.post("/api/v1/admin/categories", json={"slug": "x", "name": "X"}).status_code == 403
+
+
+def test_single_product_endpoint(admin, anon):
+    r = anon.get("/api/v1/products/mountain-explorer", params={"country": "UK"})
+    assert r.status_code == 200 and r.json()["price"] == 500 and r.json()["category"] == "outdoors"
+    p = admin.get("/api/v1/admin/products").json()[0]
+    admin.put(f"/api/v1/admin/products/{p['id']}/stock", json={"country": "US", "quantity": 0})
+    assert anon.get("/api/v1/products/mountain-explorer", params={"country": "US"}).status_code == 404
+    assert anon.get("/api/v1/products/nope").status_code == 404
