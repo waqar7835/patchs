@@ -34,13 +34,14 @@ export function HeaderTools() {
   const [country, setCountry] = useCountry();
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState<string | null>(null);
+  const [admin, setAdmin] = useState(false);
   const cart = useCart();
   const box = useRef<HTMLDivElement>(null);
   const count = cart.reduce((n, i) => n + i.quantity, 0);
 
   useEffect(() => {
-    api<{ email: string }>("/api/v1/auth/me")
-      .then((u) => setEmail(u.email))
+    api<{ email: string; is_admin: boolean }>("/api/v1/auth/me")
+      .then((u) => { setEmail(u.email); setAdmin(u.is_admin); })
       .catch(() => setEmail(null));
   }, []);
 
@@ -82,6 +83,7 @@ export function HeaderTools() {
           </ul>
         )}
       </div>
+      {admin && <Link href="/admin" style={{ fontSize: 15, fontWeight: 600 }}>Back office</Link>}
       <Link href={email ? "/account" : "/sign-in"} style={{ fontSize: 15, fontWeight: 500 }}>
         {email ? "My account" : "Sign in"}
       </Link>

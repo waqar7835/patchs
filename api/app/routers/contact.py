@@ -1,15 +1,15 @@
 import re
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core import ratelimit
-from app.core.config import Settings, get_settings
 from app.db import get_db
 from app.models import ContactMessage
-from app.services import mailer
+from app.services import emails, mailer
+from app.services.site import get_site
 
 router = APIRouter(tags=["contact"])
 
@@ -30,7 +30,7 @@ def send_contact(
     body: ContactIn,
     request: Request,
     db: Annotated[Session, Depends(get_db)],
-    settings: Annotated[Settings, Depends(get_settings)],
+    background: BackgroundTasks,
 ) -> dict[str, str]:
     ratelimit.check(f"contact:{ratelimit.client_ip(request)}", 5, 3600)
     email = body.email.strip().lower()
@@ -44,13 +44,7 @@ def send_contact(
     msg = ContactMessage(name=body.name.strip(), email=email, whatsapp=whatsapp, message=body.message.strip())
     db.add(msg)
     db.commit()
-    if settings.contact_email:
-        try:
-            mailer.send_mail(
-                settings.contact_email,
-                f"New message from {msg.name}",
-                f"Name: {msg.name}\nEmail: {msg.email}\nWhatsApp: {msg.whatsapp or '-'}\n\n{msg.message}",
-            )
-        except Exception:  # the message is saved; a mail problem must not lose it
-            pass
+    # Sent after the answer; the message is already saved, so a mail problem cannot lose it.
+    mails = emails.contact_message(get_site(db), msg.name, msg.email, msg.whatsapp, msg.message)
+    background.add_task(mailer.deliver, mails)
     return {"status": "sent"}

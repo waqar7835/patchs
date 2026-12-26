@@ -38,7 +38,15 @@ export const post = <T,>(path: string, body?: unknown) =>
 
 /** Only allow redirects to pages on this site. */
 export function safeNext(value: string | null | undefined): string {
-  return value && value.startsWith("/") && !value.startsWith("//") ? value : "/account";
+  if (!value || !value.startsWith("/")) return "/account";
+  // Let the browser's own URL rules decide: "/\\evil.com" and "//evil.com" both lead to another site.
+  const here = "https://this.invalid";
+  try {
+    const u = new URL(value, here);
+    return u.origin === here ? u.pathname + u.search + u.hash : "/account";
+  } catch {
+    return "/account";
+  }
 }
 
 // ------------------------------------------------------------------ country
@@ -128,6 +136,8 @@ export function useCart(): CartItem[] {
 
 export const STATUS_LABEL: Record<string, string> = {
   pending_payment: "Waiting for payment",
+  expired: "Not paid, order closed",
+  packing: "Paid, preparing your order",
   paid: "Paid, preparing your order",
   packed: "Shipped",
   delivered: "Delivered",
@@ -140,5 +150,6 @@ export const STATUS_LABEL: Record<string, string> = {
   ready: "Finished, getting ready to bill",
   balance_due: "Balance due",
   balance_paid: "Balance paid, shipping soon",
+  shipping: "Balance paid, shipping soon",
   shipped: "Shipped",
 };

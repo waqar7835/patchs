@@ -1,3 +1,4 @@
+import logging
 import re
 from datetime import datetime, timedelta, timezone
 from typing import Annotated
@@ -18,7 +19,10 @@ from app.core.security import (
 from app.db import get_db
 from app.deps import current_user
 from app.models import LoginCode, User
-from app.services import google, mailer
+from app.services import emails, google, mailer
+from app.services.site import get_site
+
+log = logging.getLogger("patchneedle.auth")
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
@@ -88,7 +92,12 @@ def request_code(
         LoginCode(email=email, code_hash=hash_code(email, code), expires_at=_now() + timedelta(minutes=10))
     )
     db.commit()
-    mailer.send_login_code(email, code)
+    mail = emails.login_code(get_site(db), email, code)
+    try:
+        mailer.send_mail(mail.to, mail.subject, mail.text, html=mail.html)
+    except Exception as exc:
+        log.exception("Sign-in code could not be emailed")
+        raise HTTPException(status_code=502, detail="We could not send the email. Please try again in a few minutes.") from exc
     # Same answer whether or not the account exists.
     return {"status": "sent"}
 

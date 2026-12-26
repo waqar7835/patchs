@@ -5,13 +5,18 @@ from dataclasses import dataclass
 import httpx
 
 from app.core.config import get_settings
+from app.services.site import SiteSettings
 
 API = "https://api.goshippo.com"
 CARRIERS = {"UK": "royal_mail", "US": "usps"}
 
 
 class ShippingError(RuntimeError):
-    pass
+    """No label was bought. It is safe to try again."""
+
+
+class LabelUncertain(ShippingError):
+    """Shippo was asked to buy the label but did not answer. Trying again could pay twice."""
 
 
 @dataclass
@@ -23,21 +28,18 @@ class Label:
 
 
 class ShippoGateway:
-    def buy_label(self, *, country: str, ship_to: dict) -> Label:
+    def buy_label(self, *, country: str, ship_to: dict, site: SiteSettings, weight_g: int, email: str = "") -> Label:
         s = get_settings()
         if not s.shippo_api_key:
-            raise ShippingError("Shippo is not configured yet.")
-        if not s.ship_from_street1:
-            raise ShippingError("Ship-from address is not configured yet.")
+            raise ShippingError("Shippo is not configured yet. You can enter the tracking details by hand instead.")
+        origin = site.ship_from(country)
+        if not (origin.street1 and origin.city and origin.zip):
+            raise ShippingError(f"Add the {country} ship-from address in Settings first.")
         headers = {"Authorization": f"ShippoToken {s.shippo_api_key}"}
         sender = {
-            "name": s.ship_from_name,
-            "street1": s.ship_from_street1,
-            "city": s.ship_from_city,
-            "zip": s.ship_from_zip,
+            **origin.model_dump(),
+            "name": origin.name or site.trading_name,
             "country": "GB" if country == "UK" else "US",
-            "email": s.ship_from_email,
-            "phone": s.ship_from_phone,
         }
         recipient = {
             "name": ship_to.get("name") or "Customer",
@@ -47,44 +49,54 @@ class ShippoGateway:
             "state": ship_to.get("state", ""),
             "zip": ship_to.get("postal_code", ""),
             "country": ship_to.get("country", ""),
+            "email": email,
         }
         parcel = {
-            "length": s.parcel_length_cm,
-            "width": s.parcel_width_cm,
-            "height": s.parcel_height_cm,
+            "length": str(site.parcel_length_cm),
+            "width": str(site.parcel_width_cm),
+            "height": str(site.parcel_height_cm),
             "distance_unit": "cm",
-            "weight": s.parcel_weight_g,
+            "weight": str(weight_g),
             "mass_unit": "g",
         }
-        try:
-            with httpx.Client(timeout=30, headers=headers) as c:
+        with httpx.Client(timeout=30, headers=headers) as c:
+            try:
                 shipment = c.post(
                     f"{API}/shipments/",
                     json={"address_from": sender, "address_to": recipient, "parcels": [parcel], "async": False},
                 )
                 shipment.raise_for_status()
                 rates = shipment.json().get("rates", [])
-                wanted = CARRIERS[country]
-                preferred = [r for r in rates if wanted in (r.get("provider", "").lower().replace(" ", "_"),)]
-                pool = preferred or rates
-                if not pool:
-                    raise ShippingError("No shipping rates were returned for this address.")
-                rate = min(pool, key=lambda r: float(r["amount"]))
+            except (httpx.HTTPError, ValueError) as exc:
+                raise ShippingError(f"Shippo request failed: {exc}") from exc
+            wanted = CARRIERS[country]
+            preferred = [r for r in rates if r.get("provider", "").lower().replace(" ", "_") == wanted]
+            pool = preferred or rates
+            if not pool:
+                raise ShippingError("No shipping rates were returned for this address.")
+            rate = min(pool, key=lambda r: float(r["amount"]))
+            try:
                 tx = c.post(
                     f"{API}/transactions/",
                     json={"rate": rate["object_id"], "label_file_type": "PDF", "async": False},
                 )
+                if 400 <= tx.status_code < 500:
+                    raise ShippingError(f"Shippo refused the label (error {tx.status_code}).")
                 tx.raise_for_status()
                 data = tx.json()
-        except httpx.HTTPError as exc:
-            raise ShippingError(f"Shippo request failed: {exc}") from exc
+            except (httpx.HTTPError, ValueError) as exc:
+                raise LabelUncertain(
+                    "Shippo did not confirm the label. Look in Shippo whether it was bought, then enter the tracking details by hand."
+                ) from exc
+        if data.get("status") in ("QUEUED", "WAITING"):
+            raise LabelUncertain("Shippo is still making the label. Open it in Shippo, then enter the tracking details by hand.")
         if data.get("status") != "SUCCESS":
             raise ShippingError("Shippo could not create the label.")
         return Label(
             carrier=rate.get("provider", wanted),
-            tracking_number=data.get("tracking_number", ""),
-            tracking_url=data.get("tracking_url_provider", ""),
-            label_url=data.get("label_url", ""),
+            tracking_number=data.get("tracking_number") or "",
+            tracking_url=data.get("tracking_url_provider") or "",
+            label_url=data.get("label_url") or "",
         )
 
 

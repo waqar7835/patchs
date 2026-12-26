@@ -1,32 +1,33 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { major, minor, slugify, useList, type Run } from "@/lib/admin";
 import { ApiError, STATUS_LABEL, api, post } from "@/lib/client";
+import { formatPrice } from "@/lib/site";
+import { Products, type Cat } from "./AdminProducts";
+import { SettingsTab } from "./AdminSettings";
 
-type Cat = { id: number; slug: string; name: string; description: string; sort_order: number; active: boolean };
-type Prod = {
-  id: number; slug: string; name: string; type: string; image: string; price_gbp: number | null;
-  price_usd: number | null; active: boolean; category_id: number | null; stock: Record<string, number>;
+type Parcel = {
+  number: string; status: string; currency: string; quantity: number; country: "UK" | "US"; customer_email: string; created_at: string;
+  ship_to: Record<string, string> | null; carrier: string | null; tracking_number: string | null; label_url: string | null;
+  payment_note: string; suggested_weight_g: number;
 };
-type Order = { number: string; status: string; currency: string; total: number; quantity: number; ship_to: Record<string, string> | null; tracking_number: string | null };
-type Req = {
-  number: string; status: string; currency: string; type: string; quantity: number; width_mm: number | null; height_mm: number | null;
-  colors: number | null; notes: string; artwork_name: string | null; quote_total: number | null; customer_email: string;
-  ship_to: Record<string, string> | null; tracking_number: string | null;
+type Order = Parcel & { total: number; items: { name: string; quantity: number }[] };
+type Req = Parcel & {
+  type: string; width_mm: number | null; height_mm: number | null; colors: number | null; needed_by: string | null; notes: string;
+  artwork_name: string | null; quote_total: number | null; quote_note: string;
 };
 type Tier = { min_quantity: number; percent: number };
 
-const TABS = ["Products", "Categories", "Discounts", "Orders", "Custom requests", "Messages"] as const;
+const TABS = ["Products", "Categories", "Discounts", "Orders", "Custom requests", "Messages", "Settings"] as const;
 type Tab = (typeof TABS)[number];
 
-const major = (n: number | null) => (n == null ? "" : (n / 100).toFixed(2));
-const minor = (s: string) => (s.trim() === "" ? null : Math.round(Number(s) * 100));
-const addr = (a: Record<string, string> | null) => (a ? [a.name, a.line1, a.line2, a.city, a.postal_code, a.country].filter(Boolean).join(", ") : "No address yet");
+const addr = (a: Record<string, string> | null) => (a ? [a.name, a.line1, a.line2, a.city, a.state, a.postal_code, a.country].filter(Boolean).join(", ") : "No address yet");
 
 export function Admin() {
   const [state, setState] = useState<"loading" | "out" | "denied" | "ok">("loading");
   const [tab, setTab] = useState<Tab>("Products");
-  const [msg, setMsg] = useState("");
+  const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
 
   useEffect(() => {
     api<{ is_admin: boolean }>("/api/v1/auth/me")
@@ -38,93 +39,29 @@ export function Admin() {
   if (state === "out") { window.location.href = "/sign-in?next=/admin"; return null; }
   if (state === "denied") return <p className="empty" role="alert">This page is for administrators only.</p>;
 
-  const run = async (fn: () => Promise<unknown>, ok = "Saved.") => {
-    try { await fn(); setMsg(ok); return true; } catch (e) { setMsg((e as Error).message); return false; }
+  const run: Run = async (fn, ok = "Saved.") => {
+    try {
+      await fn();
+      // Show the change in the shop now. If this fails it still appears by itself shortly after.
+      await fetch("/refresh-shop", { method: "POST" }).catch(() => {});
+      setMsg({ text: ok, ok: true }); return true; } catch (e) { setMsg({ text: (e as Error).message, ok: false }); return false; }
   };
 
   return (
     <div className="admin">
       <div role="tablist" className="tabs" aria-label="Back office sections">
         {TABS.map((t) => (
-          <button key={t} role="tab" aria-selected={tab === t} className={`chip${tab === t ? " chip--on" : ""}`} onClick={() => { setTab(t); setMsg(""); }}>{t}</button>
+          <button key={t} role="tab" aria-selected={tab === t} className={`chip${tab === t ? " chip--on" : ""}`} onClick={() => { setTab(t); setMsg(null); }}>{t}</button>
         ))}
       </div>
-      {msg && <p className="notice" role="status">{msg}</p>}
+      {msg && <p className={`notice notice--top${msg.ok ? "" : " notice--bad"}`} role={msg.ok ? "status" : "alert"}>{msg.text}</p>}
       {tab === "Products" && <Products run={run} />}
       {tab === "Categories" && <Categories run={run} />}
       {tab === "Discounts" && <Discounts run={run} />}
       {tab === "Orders" && <Orders run={run} />}
       {tab === "Custom requests" && <Requests run={run} />}
       {tab === "Messages" && <Messages run={run} />}
-    </div>
-  );
-}
-
-type Run = (fn: () => Promise<unknown>, ok?: string) => Promise<boolean>;
-
-function useList<T>(path: string) {
-  const [rows, setRows] = useState<T[]>([]);
-  const reload = useCallback(() => { api<T[]>(path).then(setRows).catch(() => setRows([])); }, [path]);
-  useEffect(reload, [reload]);
-  return [rows, reload] as const;
-}
-
-function Products({ run }: { run: Run }) {
-  const [rows, reload] = useList<Prod>("/api/v1/admin/products");
-  const [cats] = useList<Cat>("/api/v1/admin/categories");
-  const [n, setN] = useState({ slug: "", name: "", type: "embroidered", image: "/images/prod1.jpg", gbp: "", usd: "", category: "" });
-
-  return (
-    <div>
-      <div className="tablewrap">
-        <table className="table">
-          <caption className="sr-only">Ready-made products</caption>
-          <thead><tr><th>Name</th><th>Category</th><th>Price £</th><th>Price $</th><th>Stock UK</th><th>Stock US</th><th>On sale</th></tr></thead>
-          <tbody>
-            {rows.map((p) => (
-              <tr key={p.id}>
-                <td>{p.name}<br /><small>{p.type}</small></td>
-                <td>
-                  <select aria-label={`Category for ${p.name}`} value={p.category_id ?? ""} onChange={(e) => run(() => api(`/api/v1/admin/products/${p.id}`, { method: "PATCH", body: JSON.stringify({ category_id: e.target.value ? Number(e.target.value) : null }) })).then(reload)}>
-                    <option value="">None</option>
-                    {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                  </select>
-                </td>
-                {(["price_gbp", "price_usd"] as const).map((k) => (
-                  <td key={k}>
-                    <input className="input input--sm" aria-label={`${k} for ${p.name}`} inputMode="decimal" defaultValue={major(p[k])}
-                      onBlur={(e) => { const v = minor(e.target.value); if (v !== p[k] && v !== null) run(() => api(`/api/v1/admin/products/${p.id}`, { method: "PATCH", body: JSON.stringify({ [k]: v }) })).then(reload); }} />
-                  </td>
-                ))}
-                {(["UK", "US"] as const).map((c) => (
-                  <td key={c}>
-                    <input className="input input--sm" aria-label={`${c} stock for ${p.name}`} inputMode="numeric" defaultValue={p.stock[c]}
-                      onBlur={(e) => { const q = Number(e.target.value); if (Number.isInteger(q) && q >= 0 && q !== p.stock[c]) run(() => api(`/api/v1/admin/products/${p.id}/stock`, { method: "PUT", body: JSON.stringify({ country: c, quantity: q }) })).then(reload); }} />
-                  </td>
-                ))}
-                <td><input type="checkbox" aria-label={`${p.name} on sale`} checked={p.active} onChange={(e) => run(() => api(`/api/v1/admin/products/${p.id}`, { method: "PATCH", body: JSON.stringify({ active: e.target.checked }) })).then(reload)} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <p className="form-note" style={{ textAlign: "left" }}>Prices include taxes. Edit a price or stock number and click away to save. A patch shows in a country only when its stock there is above 0 and it has a price.</p>
-
-      <h2 className="h3">Add a patch</h2>
-      <form className="adminform" onSubmit={async (e) => {
-        e.preventDefault();
-        const ok = await run(() => api("/api/v1/admin/products", { method: "POST", body: JSON.stringify({ slug: n.slug, name: n.name, type: n.type, image: n.image, price_gbp: minor(n.gbp), price_usd: minor(n.usd), category_id: n.category ? Number(n.category) : null }) }), "Patch added. Set its stock to put it on sale.");
-        if (ok) { setN({ ...n, slug: "", name: "", gbp: "", usd: "" }); reload(); }
-      }}>
-        <label>Name<input className="input" value={n.name} onChange={(e) => setN({ ...n, name: e.target.value, slug: e.target.value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") })} required /></label>
-        <label>URL slug<input className="input" value={n.slug} onChange={(e) => setN({ ...n, slug: e.target.value })} required /></label>
-        <label>Type<select value={n.type} onChange={(e) => setN({ ...n, type: e.target.value })}><option value="embroidered">Embroidered</option><option value="dtf">DTF</option></select></label>
-        <label>Category<select value={n.category} onChange={(e) => setN({ ...n, category: e.target.value })}><option value="">None</option>{cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-        <label>Image path<input className="input" value={n.image} onChange={(e) => setN({ ...n, image: e.target.value })} required /></label>
-        <label>Price £<input className="input" inputMode="decimal" value={n.gbp} onChange={(e) => setN({ ...n, gbp: e.target.value })} /></label>
-        <label>Price $<input className="input" inputMode="decimal" value={n.usd} onChange={(e) => setN({ ...n, usd: e.target.value })} /></label>
-        <button className="btn btn--primary btn--small">Add patch</button>
-      </form>
+      {tab === "Settings" && <SettingsTab run={run} />}
     </div>
   );
 }
@@ -149,7 +86,7 @@ function Categories({ run }: { run: Run }) {
         e.preventDefault();
         if (await run(() => api("/api/v1/admin/categories", { method: "POST", body: JSON.stringify({ ...n, sort_order: rows.length }) }), "Category added.")) { setN({ name: "", slug: "", description: "" }); reload(); }
       }}>
-        <label>Name<input className="input" value={n.name} required onChange={(e) => setN({ ...n, name: e.target.value, slug: e.target.value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") })} /></label>
+        <label>Name<input className="input" value={n.name} required onChange={(e) => setN({ ...n, name: e.target.value, slug: slugify(e.target.value) })} /></label>
         <label>URL slug<input className="input" value={n.slug} required onChange={(e) => setN({ ...n, slug: e.target.value })} /></label>
         <label>Short description (shown on the page, good for search)<input className="input" value={n.description} onChange={(e) => setN({ ...n, description: e.target.value })} /></label>
         <button className="btn btn--primary btn--small">Add category</button>
@@ -181,18 +118,65 @@ function Discounts({ run }: { run: Run }) {
   );
 }
 
+/** Buy a label through Shippo, or type in how it was posted. */
+function ShipForm({ kind, row, run, reload }: { kind: "orders" | "requests"; row: Parcel; run: Run; reload: () => void }) {
+  const stuck = row.status === "packing" || row.status === "shipping"; // Shippo did not confirm a label
+  const [byHand, setByHand] = useState(stuck);
+  const [busy, setBusy] = useState(false);
+  const [weight, setWeight] = useState(String(row.suggested_weight_g));
+  const [t, setT] = useState({ carrier: row.country === "UK" ? "Royal Mail" : "USPS", tracking_number: "", tracking_url: "" });
+  const path = `/api/v1/admin/${kind}/${row.number}/${kind === "orders" ? "pack" : "ship"}`;
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true); // one click, one label
+    await run(() => post(path, byHand ? t : { weight_g: Number(weight) || null }), byHand ? "Marked as shipped. The customer has been emailed." : "Label bought. Print it from the link; the customer has been emailed.");
+    setBusy(false);
+    reload();
+  }
+
+  return (
+    <form className="inline shipform" onSubmit={submit}>
+      {stuck && <p className="error-text">The label was not confirmed. Look in Shippo, then enter the details here.</p>}
+      {byHand ? (
+        <>
+          <label>Carrier<input className="input" required maxLength={60} value={t.carrier} onChange={(e) => setT({ ...t, carrier: e.target.value })} /></label>
+          <label>Tracking number<input className="input" maxLength={120} value={t.tracking_number} onChange={(e) => setT({ ...t, tracking_number: e.target.value })} /></label>
+          <label>Tracking link<input className="input" type="url" maxLength={500} placeholder="https://" value={t.tracking_url} onChange={(e) => setT({ ...t, tracking_url: e.target.value })} /></label>
+        </>
+      ) : (
+        <label>Parcel weight (g)<input className="input input--sm" type="number" min={1} max={70000} required value={weight} onChange={(e) => setWeight(e.target.value)} /></label>
+      )}
+      <button className="btn btn--primary btn--small" disabled={busy}>{busy ? "Working..." : byHand ? "Mark as shipped" : "Buy label and ship"}</button>
+      {!stuck && <button type="button" className="linkbtn" onClick={() => setByHand(!byHand)}>{byHand ? "Buy a label instead" : "Enter tracking by hand"}</button>}
+    </form>
+  );
+}
+
+function ParcelInfo({ row }: { row: Parcel }) {
+  return (
+    <>
+      {row.payment_note && <span className="notice notice--bad" style={{ whiteSpace: "pre-line", margin: 0 }}>{row.payment_note}</span>}
+      {row.carrier && <span>{row.carrier}{row.tracking_number && ` · tracking ${row.tracking_number}`}</span>}
+      {row.label_url && <a className="linkbtn linkbtn--flush" href={row.label_url} target="_blank" rel="noopener noreferrer">Print label</a>}
+    </>
+  );
+}
+
 function Orders({ run }: { run: Run }) {
-  const [rows, reload] = useList<Order>("/api/v1/admin/orders");
+  const [rows, reload, error] = useList<Order>("/api/v1/admin/orders");
+  if (error) return <p className="error-text" role="alert">{error}</p>;
   if (!rows.length) return <p className="empty">No paid orders yet.</p>;
   return (
     <ul className="rows">
       {rows.map((o) => (
         <li key={o.number} className="row row--plain row--wrap">
-          <span><strong>{o.number}</strong> · {o.quantity} patches · {STATUS_LABEL[o.status] ?? o.status}</span>
+          <span><strong>{o.number}</strong> · {formatPrice(o.total, o.currency)} · {STATUS_LABEL[o.status] ?? o.status} · {o.customer_email} · {new Date(`${o.created_at}Z`).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}</span>
+          <span>{o.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")}</span>
           <span className="row__date">{addr(o.ship_to)}</span>
-          {o.status === "paid" && <button className="btn btn--primary btn--small" onClick={() => run(() => post(`/api/v1/admin/orders/${o.number}/pack`), "Packed. Label bought and the customer emailed.").then(reload)}>Mark packed and buy label</button>}
+          <ParcelInfo row={o} />
+          {(o.status === "paid" || o.status === "packing") && <ShipForm key={o.status} kind="orders" row={o} run={run} reload={reload} />}
           {o.status === "packed" && <button className="btn btn--outline btn--small" onClick={() => run(() => post(`/api/v1/admin/orders/${o.number}/delivered`)).then(reload)}>Mark delivered</button>}
-          {o.tracking_number && <span>Tracking {o.tracking_number}</span>}
         </li>
       ))}
     </ul>
@@ -200,8 +184,8 @@ function Orders({ run }: { run: Run }) {
 }
 
 function Requests({ run }: { run: Run }) {
-  const [rows, reload] = useList<Req>("/api/v1/admin/requests");
-  const [price, setPrice] = useState<Record<string, string>>({});
+  const [rows, reload, error] = useList<Req>("/api/v1/admin/requests");
+  if (error) return <p className="error-text" role="alert">{error}</p>;
   if (!rows.length) return <p className="empty">No custom requests yet.</p>;
   const next: Record<string, [string, string]> = {
     deposit_paid: ["in_production", "Start production"],
@@ -213,20 +197,37 @@ function Requests({ run }: { run: Run }) {
       {rows.map((r) => (
         <li key={r.number} className="row row--plain row--wrap">
           <span><strong>{r.number}</strong> · {r.customer_email} · {r.quantity} {r.type} · {STATUS_LABEL[r.status] ?? r.status}</span>
-          <span className="row__date">{[r.width_mm && `${r.width_mm}×${r.height_mm ?? "?"} mm`, r.colors && `${r.colors} colours`, r.notes].filter(Boolean).join(" · ")}</span>
+          <span className="row__date">{[r.width_mm && `${r.width_mm}×${r.height_mm ?? "?"} mm`, r.colors && `${r.colors} colours`, r.needed_by && `needed by ${r.needed_by}`, r.notes].filter(Boolean).join(" · ")}</span>
           {r.artwork_name && <a href={`/api/v1/admin/requests/${r.number}/artwork`}>Download {r.artwork_name}</a>}
           {(r.status === "submitted" || r.status === "quoted") && (
-            <form className="inline" onSubmit={(e) => { e.preventDefault(); const t = minor(price[r.number] ?? ""); if (t) run(() => post(`/api/v1/admin/requests/${r.number}/quote`, { total: t }), "Quote sent.").then(reload); }}>
-              <label>Total ({r.currency}, taxes incl.) <input className="input input--sm" inputMode="decimal" value={price[r.number] ?? major(r.quote_total)} onChange={(e) => setPrice({ ...price, [r.number]: e.target.value })} /></label>
-              <button className="btn btn--primary btn--small">{r.status === "quoted" ? "Update quote" : "Send quote"}</button>
-            </form>
+            <QuoteForm row={r} run={run} reload={reload} />
           )}
           {next[r.status] && <button className="btn btn--primary btn--small" onClick={() => run(() => post(`/api/v1/admin/requests/${r.number}/advance`, { to: next[r.status][0] })).then(reload)}>{next[r.status][1]}</button>}
-          {r.status === "balance_paid" && (<><span className="row__date">{addr(r.ship_to)}</span><button className="btn btn--primary btn--small" onClick={() => run(() => post(`/api/v1/admin/requests/${r.number}/ship`), "Shipped. Label bought and the customer emailed.").then(reload)}>Buy label and ship</button></>)}
-          {r.tracking_number && <span>Tracking {r.tracking_number}</span>}
+          {r.ship_to && <span className="row__date">{addr(r.ship_to)}</span>}
+          <ParcelInfo row={r} />
+          {(r.status === "balance_paid" || r.status === "shipping") && <ShipForm key={r.status} kind="requests" row={r} run={run} reload={reload} />}
         </li>
       ))}
     </ul>
+  );
+}
+
+function QuoteForm({ row, run, reload }: { row: Req; run: Run; reload: () => void }) {
+  const [total, setTotal] = useState(major(row.quote_total));
+  const [note, setNote] = useState(row.quote_note);
+  const [busy, setBusy] = useState(false);
+  return (
+    <form className="inline" onSubmit={async (e) => {
+      e.preventDefault();
+      setBusy(true);
+      await run(async () => { const t = minor(total); if (!t) throw new Error("Enter the total price."); return post(`/api/v1/admin/requests/${row.number}/quote`, { total: t, note }); }, "Quote sent.");
+      setBusy(false);
+      reload();
+    }}>
+      <label>Total ({row.currency}, taxes incl.)<input className="input input--sm" inputMode="decimal" required value={total} onChange={(e) => setTotal(e.target.value)} /></label>
+      <label>Message to the customer (optional)<input className="input" maxLength={4000} value={note} onChange={(e) => setNote(e.target.value)} /></label>
+      <button className="btn btn--primary btn--small" disabled={busy}>{row.status === "quoted" ? "Update quote" : "Send quote"}</button>
+    </form>
   );
 }
 
@@ -241,7 +242,7 @@ function Messages({ run }: { run: Run }) {
         <li key={m.id} className="row row--plain row--wrap">
           <span><strong>{m.name}</strong> · <a href={`mailto:${m.email}`}>{m.email}</a>
             {m.whatsapp && <> · <a href={`https://wa.me/${m.whatsapp.replace(/\D/g, "")}`} rel="noopener noreferrer" target="_blank">WhatsApp {m.whatsapp}</a></>}
-            {" "}· {new Date(m.created_at).toLocaleString("en-GB")}</span>
+            {" "}· {new Date(`${m.created_at}Z`).toLocaleString("en-GB")}</span>
           <span style={{ whiteSpace: "pre-wrap" }}>{m.message}</span>
           <label className="check"><input type="checkbox" checked={m.handled} onChange={(e) => run(() => api(`/api/v1/admin/messages/${m.id}`, { method: "PATCH", body: JSON.stringify({ handled: e.target.checked }) })).then(reload)} /> Handled</label>
         </li>

@@ -1,20 +1,24 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { LegalPage } from "@/components/LegalPage";
-import { LEGAL } from "@/lib/legal";
+import { LegalPage, Paragraphs, WhoWeAre } from "@/components/LegalPage";
 import { pageMetadata } from "@/lib/seo";
+import { getSite } from "@/lib/server";
 
-export const metadata: Metadata = pageMetadata({
-  title: "Privacy policy | Patch Needle",
-  description: "What personal data Patch Needle collects, why, who we share it with (Stripe, Shippo, email and Google sign-in) and how to contact us.",
-  path: "/privacy",
-});
+export async function generateMetadata(): Promise<Metadata> {
+  const SITE = await getSite();
+  return pageMetadata({
+    site: SITE,
+    title: `Privacy policy | ${SITE.name}`,
+    description: `What personal data ${SITE.name} collects, why, who we share it with (Stripe, Shippo, email and Google sign-in) and how to contact us.`,
+    path: "/privacy",
+  });
+}
 
-export default function PrivacyPage() {
+export default async function PrivacyPage() {
+  const SITE = await getSite();
   return (
-    <LegalPage title="Privacy policy">
+    <LegalPage title="Privacy policy" site={SITE}>
       <h2 className="h3">Who is responsible</h2>
-      <p>{LEGAL.legalName}, {LEGAL.address}, trading as {LEGAL.tradingName}. Questions about your data: use our <Link href="/contact">contact page</Link>.</p>
+      <WhoWeAre site={SITE} />
 
       <h2 className="h3">What we collect and why</h2>
       <ul>
@@ -37,7 +41,9 @@ export default function PrivacyPage() {
       <p>We use only what the site needs to work: a sign-in cookie, a cookie that remembers your country, and your browser storage for the contents of your cart. We do not use advertising or tracking cookies.</p>
 
       <h2 className="h3">How long we keep it</h2>
-      <p>[Retention periods to be confirmed by {LEGAL.tradingName}.]</p>
+      {SITE.retentionPolicy ? <Paragraphs text={SITE.retentionPolicy} /> : (
+        <p>We keep your data only as long as we need it for the purposes above, and for as long as the law requires us to keep order and payment records.</p>
+      )}
 
       <h2 className="h3">Your rights</h2>
       <p>You can ask us to see, correct or delete the personal data we hold about you, subject to what we must keep for accounting and legal reasons. Contact us using the page above.</p>

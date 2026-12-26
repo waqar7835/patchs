@@ -4,15 +4,20 @@ import { Footer, Header, TopBar } from "@/components/Chrome";
 import { Overview } from "@/components/Overview";
 import { SeoText } from "@/components/SeoText";
 import { pageMetadata } from "@/lib/seo";
-import { SITE } from "@/lib/site";
+import { getSite } from "@/lib/server";
 
-export const metadata: Metadata = pageMetadata({
-  title: "Track your order | Patch Needle",
-  description: "Sign in to track your Patch Needle ready-made orders and custom patch requests, see quotes, payments and tracking numbers.",
-  path: "/track-order",
-});
+export async function generateMetadata(): Promise<Metadata> {
+  const SITE = await getSite();
+  return pageMetadata({
+    site: SITE,
+    title: `Track your order | ${SITE.name}`,
+    description: `Sign in to track your ${SITE.name} ready-made orders and custom patch requests, see quotes, payments and tracking numbers.`,
+    path: "/track-order",
+  });
+}
 
-export default function TrackOrderPage() {
+export default async function TrackOrderPage() {
+  const SITE = await getSite();
   return (
     <div className="page">
       <TopBar />

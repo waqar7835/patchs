@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError, api, readCountry } from "@/lib/client";
-import { SITE } from "@/lib/site";
 
 const DRAFT = "pn_request_draft";
 const TEXT_FIELDS = ["type", "width", "height", "colors", "quantity", "needed_by", "notes"] as const;
@@ -13,7 +12,7 @@ const ACCEPT = ".png,.jpg,.jpeg,.svg,.ai,.pdf";
 
 type Errors = Partial<Record<"quantity" | "artwork" | "width" | "height", string>>;
 
-export function RequestForm() {
+export function RequestForm({ minQty }: { minQty: number }) {
   const [fileName, setFileName] = useState<string>("");
   const [errors, setErrors] = useState<Errors>({});
   const [status, setStatus] = useState<string>("");
@@ -45,8 +44,8 @@ export function RequestForm() {
     const next: Errors = {};
 
     const qty = Number(data.get("quantity"));
-    if (!Number.isInteger(qty) || qty < SITE.customMinQty) {
-      next.quantity = `Minimum is ${SITE.customMinQty} pieces.`;
+    if (!Number.isInteger(qty) || qty < minQty) {
+      next.quantity = `Minimum is ${minQty} pieces.`;
     }
     for (const key of ["width", "height"] as const) {
       const v = String(data.get(key) ?? "").trim();
@@ -145,12 +144,12 @@ export function RequestForm() {
       </div>
 
       <div className="grid-2">
-        <label className="field">Quantity (min. {SITE.customMinQty})
+        <label className="field">Quantity (min. {minQty})
           <input
             className={`input${errors.quantity ? " input--error" : ""}`}
             name="quantity"
             inputMode="numeric"
-            defaultValue={SITE.customMinQty}
+            defaultValue={minQty}
             aria-invalid={Boolean(errors.quantity)}
           />
           {errors.quantity && <span className="error-text" role="alert">{errors.quantity}</span>}

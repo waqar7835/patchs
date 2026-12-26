@@ -1,3 +1,5 @@
+from datetime import date
+
 from pydantic import BaseModel
 
 
@@ -31,6 +33,34 @@ class ProductOut(BaseModel):
     currency: str
     in_stock: int
     category: str | None = None  # category slug
+    description: str = ""
+    available: bool = True  # on sale, priced and in stock in the requested country
+    available_in: list[str] = []  # countries where it can be bought now
+
+
+class SiteOut(BaseModel):
+    """Everything the website shows about the business. Managed in the back office."""
+
+    trading_name: str
+    legal_name: str
+    address: str
+    company_number: str
+    vat_number: str
+    contact_email: str
+    phone: str
+    whatsapp: str
+    logo: str
+    icon: str
+    returns_policy: str
+    retention_policy: str
+    legal_updated: date | None
+    ready_min_days: int
+    ready_max_days: int
+    custom_min_qty: int
+    custom_min_days: int
+    custom_max_days: int
+    deposit_percent: int
+    discount_tiers: list[DiscountTier]
 
 
 class CategoryOut(BaseModel):

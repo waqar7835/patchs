@@ -5,16 +5,21 @@ import "@fontsource-variable/dm-sans";
 import "./globals.css";
 import { CountryGate } from "@/components/CountryGate";
 import { BASE_URL } from "@/lib/seo";
-import { SITE } from "@/lib/site";
+import { getSite } from "@/lib/server";
 
-export const metadata: Metadata = {
-  metadataBase: new URL(BASE_URL),
-  title: { default: "Patch Needle | Embroidered and DTF patches", template: "%s" },
-  description:
-    "Custom embroidered and DTF patches from 100 pieces, and ready-made patches from 1 piece. UK and USA.",
-  applicationName: SITE.name,
-  // icon.png, apple-icon.png and favicon.ico in this folder are generated from the logo emblem.
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const site = await getSite();
+  return {
+    metadataBase: new URL(BASE_URL),
+    title: { default: `${site.name} | Embroidered and DTF patches`, template: "%s" },
+    description: `Custom embroidered and DTF patches from ${site.customMinQty} pieces, and ready-made patches from 1 piece. UK and USA.`,
+    applicationName: site.name,
+    // The icon uploaded in the back office, or the built-in one made from the logo emblem.
+    icons: site.icon
+      ? { icon: site.icon, apple: site.icon }
+      : { icon: ["/favicon.ico", "/images/icon.png"], apple: "/images/apple-icon.png" },
+  };
+}
 
 export const viewport: Viewport = { themeColor: "#1b2b47" };
 

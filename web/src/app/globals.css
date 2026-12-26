@@ -296,7 +296,11 @@ button.pill { font: inherit; cursor: pointer; }
 
 /* product add button */
 .add { margin-top: 14px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.add .btn { background: var(--navy); color: #fff; }
+.btn--cart { background: var(--navy); color: #fff; padding: 17px 30px; }
+.btn--cart.btn--small, .btn--primary.btn--small { padding: 10px 18px; }
+.add__qty { display: grid; gap: 6px; font-size: 14px; font-weight: 600; }
+.add__qty .input { margin: 0; height: 46px; }
+.add__done:empty { display: none; }
 .add__done { font-size: 14px; }
 .add__done a { text-decoration: underline; color: var(--terracotta); }
 
@@ -337,7 +341,7 @@ a.row:hover { border-color: var(--orange); }
 .cart__total dt { color: var(--navy) !important; font-weight: 700; }
 
 /* admin */
-.tablewrap { overflow-x: auto; }
+.tablewrap { overflow-x: auto; position: relative; }
 .table { width: 100%; border-collapse: collapse; background: var(--cream-card); border-radius: 14px; }
 .table th, .table td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); font-size: 14.5px; vertical-align: middle; }
 .input--sm { padding: 8px 10px; width: 90px; border-radius: 8px; font-size: 14.5px; }
@@ -380,3 +384,45 @@ select { font: inherit; padding: 9px 10px; border: 1.5px solid var(--border); bo
 @media (max-width: 900px) { .pdp { grid-template-columns: 1fr; padding: 20px; } .crumbs, .related { padding-left: 20px; padding-right: 20px; } }
 .product__link .product__name, .product__link .product__price, .product__link .tag { display: block; width: fit-content; }
 .product__link .product__name { margin: 12px 0 4px; }
+.pdp__out { display: grid; gap: 14px; justify-items: start; padding: 18px 20px; border: 1.5px dashed var(--border); border-radius: 16px; background: var(--cream-card); }
+.footer__legal { flex-basis: 100%; font-style: normal; font-size: 13.5px; }
+.footer__legal a { text-decoration: underline; }
+
+/* back office: editor, settings, pictures */
+.linkbtn--flush { padding-left: 0; }
+.nowrap { white-space: nowrap; }
+.hint { font-size: 14px; color: var(--muted); margin: 6px 0 14px; line-height: 1.5; }
+.notice--bad { background: #fbe6e0; border-color: #e0a898; }
+.notice--top { position: sticky; top: 10px; z-index: 5; }
+.editor { display: grid; gap: 20px; }
+.editor > *, .editor .card > * { min-width: 0; }
+.editor .adminform { align-items: start; margin-bottom: 8px; }
+.editor .input { margin-top: 0; }
+.editor .adminform select { height: 46px; }
+.textarea--short { height: 84px; }
+.market { border: 1.5px dashed var(--border); border-radius: 14px; padding: 14px 18px 18px; margin: 0 0 14px; min-width: 0; display: grid; gap: 12px; }
+.market legend { font-weight: 700; padding: 0 6px; }
+.market > label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; }
+.input:disabled { background: var(--sand); opacity: .7; }
+.checks { display: flex; flex-wrap: wrap; gap: 12px 26px; font-weight: 600; }
+.picture { display: flex; flex-wrap: wrap; gap: 20px; align-items: center; margin: 10px 0; }
+.picture__box { width: 150px; height: 150px; border: 1.5px dashed var(--border); border-radius: 14px; background: var(--cream); display: grid; place-items: center; padding: 10px; font-size: 13.5px; color: var(--muted); }
+.picture__box--logo { width: 230px; height: 110px; }
+.picture__box--icon { width: 90px; height: 90px; }
+.picture__box img { width: 100%; height: 100%; object-fit: contain; }
+.cellpatch { display: flex; gap: 12px; align-items: center; }
+.cellpatch img { width: 48px; height: 55px; object-fit: cover; border-radius: 8px; }
+.state { display: inline-block; border-radius: 999px; padding: 3px 11px; font-size: 13px; font-weight: 600; }
+.state--on { background: #e8f0e4; color: #2f5a3a; }
+.state--off { background: #fbe6e0; color: #8a2f1c; }
+.statuslist { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; }
+.savebar { position: sticky; bottom: 0; padding: 14px 0; background: var(--cream); }
+.shipform { flex-basis: 100%; }
+.shipform .error-text { flex-basis: 100%; }
+.related .products { padding: 0; }
+.pill, .header__tools a { white-space: nowrap; }
+@media (max-width: 720px) {
+  .header__right, .header__tools { max-width: 100%; }
+  .header__tools { flex-wrap: wrap; }
+  .market, .card { padding-left: 14px; padding-right: 14px; }
+}

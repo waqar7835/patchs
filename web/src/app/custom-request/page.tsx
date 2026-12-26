@@ -5,13 +5,17 @@ import Image from "next/image";
 import Link from "next/link";
 import { Footer, Header, TopBar } from "@/components/Chrome";
 import { RequestForm } from "@/components/RequestForm";
-import { SITE } from "@/lib/site";
+import { getSite } from "@/lib/server";
 
-export const metadata: Metadata = pageMetadata({
-  title: "Custom patch request: embroidered or DTF from 100 pieces | Patch Needle",
-  description: `Send your artwork for a free quote on custom embroidered or DTF patches. From ${SITE.customMinQty} pieces, ready in ${SITE.customLeadDays} days, ${SITE.depositPercent}% deposit after you approve.`,
-  path: "/custom-request",
-});
+export async function generateMetadata(): Promise<Metadata> {
+  const SITE = await getSite();
+  return pageMetadata({
+    site: SITE,
+    title: `Custom patch request: embroidered or DTF from ${SITE.customMinQty} pieces | ${SITE.name}`,
+    description: `Send your artwork for a free quote on custom embroidered or DTF patches. From ${SITE.customMinQty} pieces, ready in ${SITE.customLeadDays} days, ${SITE.depositPercent}% deposit after you approve.`,
+    path: "/custom-request",
+  });
+}
 
 function Check() {
   return (
@@ -21,7 +25,8 @@ function Check() {
   );
 }
 
-export default function CustomRequestPage() {
+export default async function CustomRequestPage() {
+  const SITE = await getSite();
   return (
     <div className="page">
       <TopBar />
@@ -40,7 +45,7 @@ export default function CustomRequestPage() {
             <li><Check />Balance paid before shipping (with photo proof and tracking)</li>
           </ul>
         </div>
-        <RequestForm />
+        <RequestForm minQty={SITE.customMinQty} />
       </main>
       <SeoText title="Custom embroidered and DTF patches made from your artwork">
         <p>

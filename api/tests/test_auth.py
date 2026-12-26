@@ -1,13 +1,14 @@
 from fastapi.testclient import TestClient
 
 from app.main import app
+from tests.conftest import last_code
 
 
 def test_code_login_flow(env, anon):
     assert anon.get("/api/v1/auth/me").status_code == 401
     assert anon.post("/api/v1/auth/request-code", json={"email": "A@Example.com"}).json() == {"status": "sent"}
-    to, kind, code = env.sent[-1]
-    assert to == "a@example.com" and kind == "code" and len(code) == 6
+    to, code = env.sent[-1][0], last_code(env, "a@example.com")
+    assert to == "a@example.com" and code.isdigit() and code in env.sent[-1][3]
     r = anon.post("/api/v1/auth/verify-code", json={"email": "a@example.com", "code": code})
     assert r.status_code == 200 and r.json()["is_admin"] is False
     assert "httponly" in r.headers["set-cookie"].lower()
@@ -18,7 +19,7 @@ def test_code_login_flow(env, anon):
 
 def test_wrong_code_and_lockout(env, anon):
     anon.post("/api/v1/auth/request-code", json={"email": "a@example.com"})
-    real = env.sent[-1][2]
+    real = last_code(env, "a@example.com")
     wrong = "000000" if real != "000000" else "111111"
     for _ in range(5):
         assert anon.post("/api/v1/auth/verify-code", json={"email": "a@example.com", "code": wrong}).status_code == 400
@@ -28,7 +29,7 @@ def test_wrong_code_and_lockout(env, anon):
 
 def test_code_is_single_use(env, anon):
     anon.post("/api/v1/auth/request-code", json={"email": "a@example.com"})
-    code = env.sent[-1][2]
+    code = last_code(env, "a@example.com")
     assert anon.post("/api/v1/auth/verify-code", json={"email": "a@example.com", "code": code}).status_code == 200
     other = TestClient(app)
     assert other.post("/api/v1/auth/verify-code", json={"email": "a@example.com", "code": code}).status_code == 400

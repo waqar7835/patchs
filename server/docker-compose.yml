@@ -1,4 +1,5 @@
-# Production stack for the Contabo VPS (/opt/apps/patchneedle/prod).
+# Production stack for the Contabo VPS. The deploy workflow copies this file to
+# /opt/apps/patchneedle/prod/docker-compose.yml (next to the server-only .env).
 #
 # - The database is Neon (external), so there is no db container.
 # - HTTPS and routing are done by the ONE shared Caddy that already runs on the server. It reaches
@@ -10,7 +11,7 @@ name: patchneedle-prod
 
 services:
   api:
-    image: ghcr.io/waqar7835/patchs-api:${IMAGE_TAG}
+    image: ghcr.io/waqar7835/patchs-api:${IMAGE_TAG:?required}
     restart: unless-stopped
     env_file: .env
     command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
@@ -23,7 +24,7 @@ services:
           - patchneedle-prod-api
 
   web:
-    image: ghcr.io/waqar7835/patchs-web:${IMAGE_TAG}
+    image: ghcr.io/waqar7835/patchs-web:${IMAGE_TAG:?required}
     restart: unless-stopped
     # The website needs only these two values, so it does not get the whole .env (no secrets).
     # API_URL is used by the server-side rendering inside this container to reach the API

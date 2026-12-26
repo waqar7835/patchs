@@ -5,18 +5,23 @@ import { ContactForm } from "@/components/ContactForm";
 import { JsonLd } from "@/components/JsonLd";
 import { SeoText } from "@/components/SeoText";
 import { BASE_URL, pageMetadata } from "@/lib/seo";
-import { SITE } from "@/lib/site";
+import { getSite } from "@/lib/server";
 
-export const metadata: Metadata = pageMetadata({
-  title: "Contact Patch Needle | Questions about custom and ready-made patches",
-  description: "Questions about custom embroidered or DTF patches, ready-made orders or shipping? Send us a message by email or WhatsApp and we will reply.",
-  path: "/contact",
-});
+export async function generateMetadata(): Promise<Metadata> {
+  const SITE = await getSite();
+  return pageMetadata({
+    site: SITE,
+    title: `Contact ${SITE.name} | Questions about custom and ready-made patches`,
+    description: `Questions about custom embroidered or DTF patches, ready-made orders or shipping? Send us a message by email or WhatsApp and we will reply.`,
+    path: "/contact",
+  });
+}
 
-export default function ContactPage() {
+export default async function ContactPage() {
+  const SITE = await getSite();
   return (
     <div className="page">
-      <JsonLd data={{ "@context": "https://schema.org", "@type": "ContactPage", name: "Contact Patch Needle", url: `${BASE_URL}/contact` }} />
+      <JsonLd data={{ "@context": "https://schema.org", "@type": "ContactPage", name: `Contact ${SITE.name}`, url: `${BASE_URL}/contact` }} />
       <TopBar />
       <Header />
       <main id="main">
@@ -30,6 +35,9 @@ export default function ContactPage() {
             <ul className="checklist">
               <li>Questions before you order are always welcome</li>
               <li>Add your WhatsApp number if you prefer a reply there</li>
+              {SITE.email && <li>Email: <a href={`mailto:${SITE.email}`}>{SITE.email}</a></li>}
+              {SITE.phone && <li>Phone: <a href={`tel:${SITE.phone.replace(/[^+\d]/g, "")}`}>{SITE.phone}</a></li>}
+              {SITE.whatsapp && <li>WhatsApp: <a href={`https://wa.me/${SITE.whatsapp.replace(/\D/g, "")}`} rel="noopener noreferrer" target="_blank">{SITE.whatsapp}</a></li>}
               <li>Ready to go? <Link href="/custom-request">Start a custom request</Link></li>
             </ul>
           </div>

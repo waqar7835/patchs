@@ -1,16 +1,16 @@
 import secrets
-from datetime import datetime, timezone
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core import ratelimit
 from app.db import get_db
-from app.deps import current_user
-from app.models import CustomRequest, Order, OrderItem, ProductStock, User
-from app.services import payments
+from app.deps import current_user, optional_user
+from app.models import Order, OrderItem, User
+from app.services import mailer, orders, payments
 from app.services.payments import StripeGateway, get_stripe
 from app.services.pricing import CartError, price_cart
 
@@ -18,7 +18,7 @@ router = APIRouter(tags=["shop"])
 
 
 class CartLine(BaseModel):
-    slug: str = Field(max_length=80)
+    slug: str = Field(max_length=80, pattern=r"^[a-z0-9-]+$")
     quantity: int = Field(ge=1, le=100000)
 
 
@@ -27,12 +27,12 @@ class CartIn(BaseModel):
     items: list[CartLine] = Field(min_length=1, max_length=50)
 
 
+class CheckoutIn(CartIn):
+    buy_now: bool = False  # one patch bought directly; the saved cart is left alone
+
+
 def _order_number() -> str:
     return "PN-" + secrets.token_hex(3).upper()
-
-
-def _now() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 def order_out(o: Order) -> dict:
@@ -58,25 +58,38 @@ def order_out(o: Order) -> dict:
 
 
 @router.post("/api/v1/cart/price")
-def cart_price(body: CartIn, db: Annotated[Session, Depends(get_db)]) -> dict:
+def cart_price(
+    body: CartIn,
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[User | None, Depends(optional_user)],
+) -> dict:
+    orders.release_stale(db)
     try:
-        priced = price_cart(db, body.country, [(i.slug, i.quantity) for i in body.items])
+        return price_cart(
+            db, body.country, [(i.slug, i.quantity) for i in body.items], orders.held_by(db, user, body.country)
+        )
     except CartError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return priced
 
 
 @router.post("/api/v1/orders/checkout")
 def checkout(
-    body: CartIn,
+    body: CheckoutIn,
     user: Annotated[User, Depends(current_user)],
     db: Annotated[Session, Depends(get_db)],
     stripe_gw: Annotated[StripeGateway, Depends(get_stripe)],
 ) -> dict:
+    ratelimit.check(f"checkout:{user.id}", 30, 3600)
     try:
+        orders.release_stale(db)
+        orders.release_own_pending(db, user, stripe_gw)
         priced = price_cart(db, body.country, [(i.slug, i.quantity) for i in body.items])
     except CartError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except payments.NotConfigured as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except payments.PaymentError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     order = Order(
         number=_order_number(),
@@ -101,6 +114,12 @@ def checkout(
     )
     db.add(order)
     db.flush()
+    try:
+        orders.reserve(db, order)
+    except CartError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    # Saved before calling Stripe, so no database lock is held while waiting for the network.
+    db.commit()
 
     # One Stripe line for the whole basket keeps the discount exact (no rounding drift per line).
     lines = [
@@ -121,12 +140,13 @@ def checkout(
             metadata={"kind": "order", "number": order.number},
             customer_email=user.email,
             collect_shipping_country="GB" if order.country == "UK" else "US",
-            success_path=f"/account/orders/{order.number}?paid=1",
-            cancel_path="/cart",
+            success_path=f"/account/orders/{order.number}?paid=1" + ("" if body.buy_now else "&cart=1"),
+            cancel_path=f"/cart?buy={body.items[0].slug}&qty={body.items[0].quantity}" if body.buy_now else "/cart",
         )
-    except payments.NotConfigured as exc:
-        db.rollback()
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except (payments.NotConfigured, payments.PaymentError) as exc:
+        orders.release(db, order.id)
+        code = 503 if isinstance(exc, payments.NotConfigured) else 502
+        raise HTTPException(status_code=code, detail=str(exc)) from exc
     order.stripe_session_id = result.session_id
     db.commit()
     return {"number": order.number, "checkout_url": result.url}
@@ -138,7 +158,7 @@ def my_orders(
 ) -> list[dict]:
     rows = db.scalars(
         select(Order)
-        .where(Order.user_id == user.id, Order.status != "pending_payment")
+        .where(Order.user_id == user.id, Order.status.not_in(("pending_payment", "expired")))
         .order_by(Order.id.desc())
     ).all()
     return [order_out(o) for o in rows]
@@ -154,28 +174,18 @@ def my_order(
     return order_out(o)
 
 
-def _address(session: dict) -> dict:
-    ship = (session.get("shipping_details") or session.get("collected_information", {}).get("shipping_details") or {})
-    addr = ship.get("address") or {}
-    return {
-        "name": ship.get("name") or (session.get("customer_details") or {}).get("name", ""),
-        "line1": addr.get("line1", ""),
-        "line2": addr.get("line2", "") or "",
-        "city": addr.get("city", ""),
-        "state": addr.get("state", "") or "",
-        "postal_code": addr.get("postal_code", ""),
-        "country": addr.get("country", ""),
-    }
+async def _raw_body(request: Request) -> bytes:
+    return await request.body()
 
 
 @router.post("/api/v1/webhooks/stripe")
-async def stripe_webhook(
-    request: Request,
+def stripe_webhook(
+    payload: Annotated[bytes, Depends(_raw_body)],
+    background: BackgroundTasks,
     db: Annotated[Session, Depends(get_db)],
     stripe_gw: Annotated[StripeGateway, Depends(get_stripe)],
     stripe_signature: Annotated[str | None, Header(alias="stripe-signature")] = None,
 ) -> dict[str, str]:
-    payload = await request.body()
     try:
         event = stripe_gw.parse_event(payload, stripe_signature or "")
     except payments.NotConfigured as exc:
@@ -183,41 +193,13 @@ async def stripe_webhook(
     except Exception as exc:  # signature or payload problems
         raise HTTPException(status_code=400, detail="Invalid webhook.") from exc
 
-    if event.get("type") == "checkout.session.completed":
+    kind = event.get("type")
+    if kind in ("checkout.session.completed", "checkout.session.async_payment_succeeded"):
         session = event["data"]["object"]
         if session.get("payment_status") == "paid":
-            _fulfil(db, session)
+            background.add_task(mailer.deliver, orders.payment_received(db, session))
+    elif kind == "checkout.session.expired":
+        order_id = db.scalar(select(Order.id).where(Order.stripe_session_id == event["data"]["object"]["id"]))
+        if order_id:
+            orders.release(db, order_id)
     return {"status": "ok"}
-
-
-def _fulfil(db: Session, session: dict) -> None:
-    sid = session["id"]
-    order = db.scalar(select(Order).where(Order.stripe_session_id == sid))
-    if order:
-        if order.status != "pending_payment":
-            return  # Stripe retries webhooks; handle each payment only once
-        order.status = "paid"
-        order.paid_at = _now()
-        order.ship_to = _address(session)
-        for item in order.items:
-            stock = db.scalar(
-                select(ProductStock).where(
-                    ProductStock.product_id == item.product_id, ProductStock.country == order.country
-                )
-            )
-            if stock:
-                stock.quantity = max(0, stock.quantity - item.quantity)
-        db.commit()
-        return
-
-    req = db.scalar(select(CustomRequest).where(CustomRequest.deposit_session_id == sid))
-    if req and req.status == "approved":
-        req.status = "deposit_paid"
-        db.commit()
-        return
-    req = db.scalar(select(CustomRequest).where(CustomRequest.balance_session_id == sid))
-    if req and req.status == "balance_due":
-        req.status = "balance_paid"
-        req.ship_to = _address(session)
-        db.commit()
-

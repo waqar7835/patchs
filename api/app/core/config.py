@@ -45,7 +45,7 @@ class Settings(BaseSettings):
     smtp_user: str = ""
     smtp_password: str = ""
     contact_email: str = ""  # where new contact messages are emailed (empty = stored only)
-    mail_from: str = "Patch Needle <no-reply@patchneedle.com>"
+    mail_from: str = ""  # empty = the SMTP_USER mailbox (many providers refuse any other sender)
 
     # Payments / shipping (empty = feature reports "not configured")
     stripe_secret_key: str = ""

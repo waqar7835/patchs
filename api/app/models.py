@@ -47,6 +47,10 @@ class Product(Base):
     price_gbp: Mapped[int | None] = mapped_column(Integer, nullable=True)
     price_usd: Mapped[int | None] = mapped_column(Integer, nullable=True)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+    description: Mapped[str] = mapped_column(Text, default="")
+    featured: Mapped[bool] = mapped_column(Boolean, default=False)  # shown on the home page
+    sell_uk: Mapped[bool] = mapped_column(Boolean, default=True)
+    sell_us: Mapped[bool] = mapped_column(Boolean, default=True)
     category_id: Mapped[int | None] = mapped_column(
         ForeignKey("categories.id", ondelete="SET NULL"), nullable=True, index=True
     )
@@ -55,6 +59,12 @@ class Product(Base):
     stock: Mapped[list["ProductStock"]] = relationship(
         back_populates="product", cascade="all, delete-orphan"
     )
+
+    def sold_in(self, country: str) -> bool:
+        return self.sell_uk if country == "UK" else self.sell_us
+
+    def price_in(self, country: str) -> int | None:
+        return self.price_gbp if country == "UK" else self.price_usd
 
 
 class ProductStock(Base):
@@ -114,7 +124,8 @@ class Order(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     country: Mapped[str] = mapped_column(String(2))
     currency: Mapped[str] = mapped_column(String(3))
-    # pending_payment -> paid -> packed (label bought) -> delivered | cancelled
+    # pending_payment (stock held) -> paid -> packing (label being bought) -> packed -> delivered
+    # pending_payment -> expired (not paid in time, stock given back)
     status: Mapped[str] = mapped_column(String(20), default="pending_payment", index=True)
     quantity: Mapped[int] = mapped_column(Integer)
     subtotal_minor: Mapped[int] = mapped_column(Integer)
@@ -128,6 +139,8 @@ class Order(Base):
     tracking_number: Mapped[str | None] = mapped_column(String(120), nullable=True)
     tracking_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     label_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    stock_reserved: Mapped[bool] = mapped_column(Boolean, default=False)
+    payment_note: Mapped[str] = mapped_column(Text, default="")  # something the admin must check
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
     paid_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
@@ -160,7 +173,7 @@ class CustomRequest(Base):
     country: Mapped[str] = mapped_column(String(2))
     currency: Mapped[str] = mapped_column(String(3))
     # submitted -> quoted -> approved -> deposit_paid -> in_production -> ready
-    #   -> balance_due -> balance_paid -> shipped ; cancelled at any point before deposit_paid
+    #   -> balance_due -> balance_paid -> shipping (label being bought) -> shipped ; cancelled at any point before deposit_paid
     status: Mapped[str] = mapped_column(String(20), default="submitted", index=True)
     type: Mapped[str] = mapped_column(String(20))
     width_mm: Mapped[float | None] = mapped_column(Float, nullable=True)
@@ -183,6 +196,7 @@ class CustomRequest(Base):
     tracking_number: Mapped[str | None] = mapped_column(String(120), nullable=True)
     tracking_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     label_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    payment_note: Mapped[str] = mapped_column(Text, default="")  # something the admin must check
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=_now, onupdate=_now)
 

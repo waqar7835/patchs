@@ -4,15 +4,20 @@ import { Footer, Header, TopBar } from "@/components/Chrome";
 import { JsonLd } from "@/components/JsonLd";
 import { SeoText } from "@/components/SeoText";
 import { pageMetadata } from "@/lib/seo";
-import { SITE } from "@/lib/site";
+import { getSite } from "@/lib/server";
+import type { Site } from "@/lib/site";
 
-export const metadata: Metadata = pageMetadata({
-  title: "Our process: how custom patches are made | Patch Needle",
-  description: `How Patch Needle works: send artwork, approve a quote, pay a ${SITE.depositPercent}% deposit, production in ${SITE.customLeadDays} days, then pay the balance before shipping. Embroidered and DTF patches.`,
-  path: "/our-process",
-});
+export async function generateMetadata(): Promise<Metadata> {
+  const SITE = await getSite();
+  return pageMetadata({
+    site: SITE,
+    title: `Our process: how custom patches are made | ${SITE.name}`,
+    description: `How ${SITE.name} works: send artwork, approve a quote, pay a ${SITE.depositPercent}% deposit, production in ${SITE.customLeadDays} days, then pay the balance before shipping. Embroidered and DTF patches.`,
+    path: "/our-process",
+  });
+}
 
-const STEPS = [
+const steps = (SITE: Site) => [
   ["Send your artwork", "Upload a logo, sketch or design (PNG, JPG, SVG, AI or PDF) and tell us the size, colours and quantity. It takes about three minutes and nothing is charged."],
   ["Approve your quote", "We reply with a clear price and a preview of your patch. Take your time: you only pay once you approve."],
   ["Pay the deposit", `A ${SITE.depositPercent}% deposit starts production. All prices include taxes.`],
@@ -20,7 +25,7 @@ const STEPS = [
   ["Pay the balance, then we ship", "When your patches are finished we ask for the balance. Once it is paid we post them with tracked delivery and send you the tracking number."],
 ] as const;
 
-const FAQ = [
+const faqs = (SITE: Site) => [
   ["What is the minimum order for custom patches?", `Custom patches start at ${SITE.customMinQty} pieces per design. For smaller quantities, browse our ready-made patches, which you can order from 1 piece.`],
   ["How long do custom patches take?", `Production takes ${SITE.customLeadDays} days after your quote is approved and the deposit is paid. Ready-made patches ship in ${SITE.readyMadeLeadDays} days.`],
   ["What is the difference between embroidered and DTF patches?", "Embroidered patches are stitched with thread for a classic, textured finish. DTF (direct to film) patches are printed, so they suit fine detail and many colours."],
@@ -29,7 +34,10 @@ const FAQ = [
   ["Which file formats can I upload?", "PNG, JPG, SVG, AI or PDF, up to 25 MB."],
 ] as const;
 
-export default function OurProcessPage() {
+export default async function OurProcessPage() {
+  const SITE = await getSite();
+  const STEPS = steps(SITE);
+  const FAQ = faqs(SITE);
   const faq = {
     "@context": "https://schema.org",
     "@type": "FAQPage",
@@ -44,7 +52,7 @@ export default function OurProcessPage() {
         <section className="pagehead">
           <h1 className="pagehead__title">Our process</h1>
           <p className="pagehead__lead">
-            Patch Needle makes embroidered and DTF patches for teams, brands, events and makers. Here is how an order
+            {SITE.name} makes embroidered and DTF patches for teams, brands, events and makers. Here is how an order
             works, from your first sketch to tracked delivery.
           </p>
         </section>
@@ -65,7 +73,7 @@ export default function OurProcessPage() {
           <Link href="/ready-made" className="btn btn--outline">Shop ready-made</Link>
         </div>
 
-        <SeoText title="About Patch Needle">
+        <SeoText title={`About ${SITE.name}`}>
           <p>
             We focus on two things: custom patches made from your artwork, and ready-made patches you can order today.
             We keep stock in the UK and the USA so ready-made orders reach you quickly and shipping stays simple.

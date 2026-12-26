@@ -1,30 +1,30 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
-import { AddToCart } from "@/components/AddToCart";
 import { Footer, Header, TopBar } from "@/components/Chrome";
+import { ProductCard } from "@/components/ProductCard";
 import { JsonLd } from "@/components/JsonLd";
 import { SeoText } from "@/components/SeoText";
-import { getCategories, getCountry, getProducts } from "@/lib/server";
+import { getCategories, getCountry, getProducts, getSite } from "@/lib/server";
 import { BASE_URL, pageMetadata } from "@/lib/seo";
-import { SITE, formatPrice, typeLabel } from "@/lib/site";
 
 type Props = { searchParams: Promise<{ category?: string }> };
 
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
   const { category } = await searchParams;
-  const cats = await getCategories("UK");
-  const cat = cats.find((c) => c.slug === category);
+  const [SITE, uk, us] = await Promise.all([getSite(), getCategories("UK"), getCategories("US")]);
+  const cat = [...uk, ...us].find((c) => c.slug === category);
   if (cat) {
     return pageMetadata({
-      title: `${cat.name} patches, ready to ship | Patch Needle`,
-      description: `${cat.name} ready-made patches from 1 piece. ${cat.description} Order direct and save ${SITE.directDiscount}%, shipped in ${SITE.readyMadeLeadDays} days.`.replace("  ", " "),
+      site: SITE,
+      title: `${cat.name} patches, ready to ship | ${SITE.name}`,
+      description: `${cat.name} ready-made patches from 1 piece. ${cat.description} Order direct and save ${SITE.directDiscount}%, shipped in ${SITE.readyMadeLeadDays} days.`,
       path: `/ready-made?category=${cat.slug}`,
     });
   }
   return pageMetadata({
-    title: "Ready-made embroidered and DTF patches, from 1 piece | Patch Needle",
-    description: `Shop ready-made embroidered and DTF patches from 1 piece. Save ${SITE.directDiscount}% when you order direct, up to 50% off larger baskets. Ships in ${SITE.readyMadeLeadDays} days from UK and USA stock.`,
+    site: SITE,
+    title: `Ready-made embroidered and DTF patches, from 1 piece | ${SITE.name}`,
+    description: `Shop ready-made embroidered and DTF patches from 1 piece. Save ${SITE.directDiscount}% when you order direct, up to ${SITE.maxDiscount}% off larger baskets. Ships in ${SITE.readyMadeLeadDays} days from UK and USA stock.`,
     path: "/ready-made",
   });
 }
@@ -32,7 +32,7 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
 export default async function ReadyMadePage({ searchParams }: Props) {
   const { category } = await searchParams;
   const { country } = await getCountry();
-  const [categories, products] = await Promise.all([getCategories(country), getProducts(country, category)]);
+  const [SITE, categories, products] = await Promise.all([getSite(), getCategories(country), getProducts(country, { category })]);
   const current = categories.find((c) => c.slug === category);
 
   const list = {
@@ -44,6 +44,7 @@ export default async function ReadyMadePage({ searchParams }: Props) {
       item: {
         "@type": "Product",
         name: p.name,
+        url: `${BASE_URL}/ready-made/${p.slug}`,
         image: `${BASE_URL}${p.image}`,
         ...(p.price !== null && {
           offers: {
@@ -67,7 +68,7 @@ export default async function ReadyMadePage({ searchParams }: Props) {
           <h1 className="pagehead__title">{current ? `${current.name} patches` : "Ready-made patches"}</h1>
           <p className="pagehead__lead">
             {current?.description || "Embroidered and DTF patches, ready to ship."} From 1 piece, {SITE.directDiscount}% off,
-            rising to 50% as your basket grows. Mixed designs all count.
+            rising to {SITE.maxDiscount}% as your basket grows. Mixed designs all count.
           </p>
         </section>
 
@@ -90,20 +91,14 @@ export default async function ReadyMadePage({ searchParams }: Props) {
         )}
 
         {products.length === 0 ? (
-          <p className="empty">No patches in this category right now. <Link href="/ready-made">See all ready-made patches</Link>.</p>
+          <p className="empty">
+            {category
+              ? <>No patches in this category right now. <Link href="/ready-made">See all ready-made patches</Link>.</>
+              : <>New patches are on their way. Meanwhile, <Link href="/custom-request">start a custom request</Link>.</>}
+          </p>
         ) : (
           <ul className="products">
-            {products.map((p) => (
-              <li key={p.slug} className="product">
-                <div className="product__inner">
-                  <Image className="product__img" src={p.image} alt={`${p.name} patch`} width={140} height={160} />
-                  <span className="tag">{typeLabel(p.type)}</span>
-                  <h2 className="product__name"><Link href={`/ready-made/${p.slug}`}>{p.name}</Link></h2>
-                  <p className="product__price">{formatPrice(p.price, p.currency)}</p>
-                  <AddToCart product={p} />
-                </div>
-              </li>
-            ))}
+            {products.map((p) => <ProductCard key={p.slug} product={p} />)}
           </ul>
         )}
 
@@ -113,8 +108,8 @@ export default async function ReadyMadePage({ searchParams }: Props) {
             stock shown is the stock we hold in your country, so what you see is what we can send.
           </p>
           <p>
-            The more you buy, the less each patch costs: {SITE.directDiscount}% off from 1 piece, 15% from 5, 25% from 10, 35%
-            from 25 and 50% from 50 pieces, counted across your whole basket. Want your own artwork instead?{" "}
+            The more you buy, the less each patch costs: {SITE.tiers.map((t) => `${t.percent}% off from ${t.min}`).join(", ")}{" "}
+            {SITE.tiers.at(-1)?.min === 1 ? "piece" : "pieces"}, counted across your whole basket. Want your own artwork instead?{" "}
             <Link href="/custom-request">Start a custom patch request</Link>; custom orders start at {SITE.customMinQty} pieces.
           </p>
         </SeoText>

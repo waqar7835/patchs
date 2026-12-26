@@ -1,52 +1,55 @@
 import type { Metadata } from "next";
-import { SITE } from "./site";
+import { DEFAULT_SITE, type Site } from "./site";
 
-export const BASE_URL = (process.env.SITE_URL || `https://${SITE.domain}`).replace(/\/$/, "");
+export const BASE_URL = (process.env.SITE_URL || `https://${DEFAULT_SITE.domain}`).replace(/\/$/, "");
 
 type PageSeo = {
+  site: Site;
   title: string;
   description: string;
   path: string;
   noindex?: boolean;
-  image?: string;
+  image?: { url: string; alt: string };
 };
 
+/** One line, cut at a word near the length search engines show. */
+export function metaText(text: string, max = 158): string {
+  const clean = text.replace(/\s+/g, " ").trim();
+  return clean.length <= max ? clean : `${clean.slice(0, max - 1).replace(/\s+\S*$/, "")}…`;
+}
+
 /** Title, description, canonical, Open Graph and Twitter tags for one page. */
-export function pageMetadata({ title, description, path, noindex, image }: PageSeo): Metadata {
+export function pageMetadata({ site, title, description, path, noindex, image }: PageSeo): Metadata {
   const url = `${BASE_URL}${path}`;
-  const img = image ?? "/images/cluster.png";
+  const img = image ?? { url: "/images/cluster.png", alt: `${site.name} patches` };
+  const text = metaText(description);
   return {
     title,
-    description,
+    description: text,
     alternates: { canonical: path },
     robots: noindex ? { index: false, follow: false } : { index: true, follow: true },
-    openGraph: {
-      type: "website",
-      siteName: SITE.name,
-      title,
-      description,
-      url,
-      images: [{ url: img, alt: `${SITE.name} patches` }],
-      locale: "en_GB",
-    },
-    twitter: { card: "summary_large_image", title, description, images: [img] },
+    openGraph: { type: "website", siteName: site.name, title, description: text, url, images: [img], locale: "en_GB" },
+    twitter: { card: "summary_large_image", title, description: text, images: [img.url] },
   };
 }
 
-export const ORGANIZATION_JSONLD = {
-  "@context": "https://schema.org",
-  "@type": "Organization",
-  name: SITE.name,
-  url: BASE_URL,
-  logo: `${BASE_URL}/images/logo.png`,
-  description:
-    "Custom embroidered and DTF patches from 100 pieces, plus ready-made patches shipped from UK and US stock.",
-  areaServed: ["GB", "US"],
-};
+export function organizationJsonLd(site: Site) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    name: site.name,
+    url: BASE_URL,
+    logo: `${BASE_URL}${site.logo}`,
+    description: `Custom embroidered and DTF patches from ${site.customMinQty} pieces, plus ready-made patches shipped from UK and US stock.`,
+    areaServed: ["GB", "US"],
+    ...(site.legalName && { legalName: site.legalName }),
+    ...(site.address && { address: site.address }),
+    ...(site.vatNumber && { vatID: site.vatNumber }),
+    ...(site.email && { email: site.email }),
+    ...(site.phone && { telephone: site.phone }),
+  };
+}
 
-export const WEBSITE_JSONLD = {
-  "@context": "https://schema.org",
-  "@type": "WebSite",
-  name: SITE.name,
-  url: BASE_URL,
-};
+export function websiteJsonLd(site: Site) {
+  return { "@context": "https://schema.org", "@type": "WebSite", name: site.name, url: BASE_URL };
+}

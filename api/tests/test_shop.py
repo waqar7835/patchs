@@ -13,8 +13,8 @@ def test_admin_catalog_and_stock(admin):
     assert r.json()["stock"] == {"UK": 100, "US": 0}
     created = admin.post("/api/v1/admin/products", json={"slug": "new-one", "name": "New One", "type": "dtf", "image": "/images/x.jpg", "price_gbp": 400})
     assert created.status_code == 201 and created.json()["stock"] == {"UK": 0, "US": 0}
-    assert admin.post("/api/v1/admin/products", json={"slug": "new-one", "name": "X", "type": "dtf", "image": "/a"}).status_code == 409
-    assert admin.post("/api/v1/admin/products", json={"slug": "Bad Slug", "name": "X", "type": "dtf", "image": "/a"}).status_code == 422
+    assert admin.post("/api/v1/admin/products", json={"slug": "new-one", "name": "X", "type": "dtf", "image": "/images/a.jpg"}).status_code == 409
+    assert admin.post("/api/v1/admin/products", json={"slug": "Bad Slug", "name": "X", "type": "dtf", "image": "/images/a.jpg"}).status_code == 422
 
 
 def test_discount_settings_validation_and_effect(admin, anon):
@@ -44,7 +44,7 @@ def test_cart_errors(anon):
 
 
 def test_unpriced_product_cannot_be_bought(env, admin, anon):
-    p = admin.post("/api/v1/admin/products", json={"slug": "free", "name": "Free", "type": "dtf", "image": "/a"}).json()
+    p = admin.post("/api/v1/admin/products", json={"slug": "free", "name": "Free", "type": "dtf", "image": "/images/a.jpg"}).json()
     admin.put(f"/api/v1/admin/products/{p['id']}/stock", json={"country": "UK", "quantity": 5})
     r = anon.post("/api/v1/cart/price", json={"country": "UK", "items": [{"slug": "free", "quantity": 1}]})
     assert r.status_code == 422 and "no price" in r.json()["detail"]
@@ -156,5 +156,9 @@ def test_single_product_endpoint(admin, anon):
     assert r.status_code == 200 and r.json()["price"] == 500 and r.json()["category"] == "outdoors"
     p = admin.get("/api/v1/admin/products").json()[0]
     admin.put(f"/api/v1/admin/products/{p['id']}/stock", json={"country": "US", "quantity": 0})
-    assert anon.get("/api/v1/products/mountain-explorer", params={"country": "US"}).status_code == 404
+    # sold out somewhere: the page stays up (good for search), but it cannot be bought there
+    gone = anon.get("/api/v1/products/" + p["slug"], params={"country": "US"})
+    assert gone.status_code == 200 and gone.json()["available"] is False and gone.json()["available_in"] == ["UK"]
+    admin.patch(f"/api/v1/admin/products/{p['id']}", json={"active": False})
+    assert anon.get("/api/v1/products/" + p["slug"]).status_code == 404
     assert anon.get("/api/v1/products/nope").status_code == 404

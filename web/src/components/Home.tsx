@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
-import { AddToCart } from "./AddToCart";
-import { DISCOUNT_TIERS, SITE, formatPrice, typeLabel, type Product } from "@/lib/site";
+import { ProductCard } from "./ProductCard";
+import type { Product, Site } from "@/lib/site";
 
 function Spark({ style }: { style: React.CSSProperties }) {
   return (
@@ -11,7 +11,7 @@ function Spark({ style }: { style: React.CSSProperties }) {
   );
 }
 
-export function Hero() {
+export function Hero({ site: SITE }: { site: Site }) {
   return (
     <section className="hero" aria-labelledby="hero-title">
       <Image className="hero__bg hero__bg--machine" src="/images/machine.jpg" alt="" width={118} height={160} />
@@ -41,39 +41,29 @@ export function Hero() {
   );
 }
 
-export function ReadyToShip({ products }: { products: Product[] }) {
+export function ReadyToShip({ site: SITE, products }: { site: Site; products: Product[] }) {
   return (
     <section id="ready-made" aria-labelledby="ready-title">
       <div className="section-head">
         <h2 id="ready-title" className="h2">Ready to ship</h2>
         <p className="section-head__note">
-          From 1 piece, {SITE.directDiscount}% off, rising to 50% as your cart grows. Mixed designs all count.
+          From 1 piece, {SITE.directDiscount}% off, rising to {SITE.maxDiscount}% as your cart grows. Mixed designs all count.
         </p>
       </div>
       <ul className="products">
-        {products.map((p) => (
-          <li key={p.slug} className="product">
-            <div className="product__inner">
-              <Image className="product__img" src={p.image} alt={`${p.name} patch`} width={140} height={160} />
-              <span className="tag">{typeLabel(p.type)}</span>
-              <h3 className="product__name"><Link href={`/ready-made/${p.slug}`}>{p.name}</Link></h3>
-              <p className="product__price">{formatPrice(p.price, p.currency)}</p>
-              <AddToCart product={p} />
-            </div>
-          </li>
-        ))}
+        {products.map((p) => <ProductCard key={p.slug} product={p} heading="h3" />)}
       </ul>
       <div className="see-all"><Link href="/ready-made">See all ready-made patches →</Link></div>
     </section>
   );
 }
 
-export function Tiers() {
+export function Tiers({ site: SITE }: { site: Site }) {
   return (
     <section id="pricing" className="tiers" aria-label="Volume discounts">
       <ul className="tiers__grid">
-        {DISCOUNT_TIERS.map((t, i) => (
-          <li key={t.min} className={`tier${i === DISCOUNT_TIERS.length - 1 ? " tier--top" : ""}`}>
+        {SITE.tiers.map((t, i) => (
+          <li key={t.min} className={`tier${i === SITE.tiers.length - 1 ? " tier--top" : ""}`}>
             <div className="tier__q">{t.min}+ pieces</div>
             <div className="tier__pct">{t.percent}%</div>
             <div className="tier__off">OFF</div>
@@ -85,21 +75,21 @@ export function Tiers() {
   );
 }
 
-const STEPS = [
+const steps = (SITE: Site) => [
   { n: "01", title: "Send artwork", img: "/images/step1.jpg", text: "Upload your design, sketch, or logo. Any format works: PNG, SVG, AI, or PDF.", note: "Takes less than 3 minutes." },
   { n: "02", title: "Approve quote", img: "/images/step2.jpg", text: "We'll send a clear, detailed quote and digital patch preview for your approval.", note: "No payment required yet." },
   { n: "03", title: "We make it", img: "/images/step3.jpg", text: `${SITE.customLeadDays} days production after a ${SITE.depositPercent}% deposit. Our team crafts every stitch with precision.`, note: `${SITE.customMinQty} pieces minimum.` },
   { n: "04", title: "Pay and receive", img: "/images/step4.jpg", text: "Pay the remaining balance before shipping. Tracked delivery straight to your door.", note: "Full tracking provided." },
 ];
 
-export function HowItWorks() {
+export function HowItWorks({ site }: { site: Site }) {
   return (
     <section id="process" className="how" aria-labelledby="how-title">
       <div className="how__frame" />
       <h2 id="how-title" className="how__title">How a custom order goes</h2>
       <p className="how__sub">From your initial sketch to finished embroidered and DTF patches in four simple steps.</p>
       <ol className="steps">
-        {STEPS.map((s) => (
+        {steps(site).map((s) => (
           <li key={s.n} className="step">
             <div className="step__inner">
               <span className="step__num">{s.n}</span>
@@ -113,19 +103,19 @@ export function HowItWorks() {
           </li>
         ))}
       </ol>
-      <p className="how__foot">Have questions about the custom process? Visit our Pricing page or contact our team anytime.</p>
+      <p className="how__foot">Have questions about the custom process? Read <Link href="/our-process">our process</Link> or <Link href="/contact">contact our team</Link> anytime.</p>
     </section>
   );
 }
 
-const FACTS = [
-  { badge: "100", fs: 22, title: "100 pieces minimum", sub: "Per design, embroidered or DTF" },
-  { badge: "20–25", fs: 17, title: "20 to 25 days", sub: "Production and tracked delivery" },
-  { badge: "30%", fs: 22, title: "30% deposit to start", sub: "Only after quote approval" },
+const facts = (SITE: Site) => [
+  { badge: `${SITE.customMinQty}`, fs: 22, title: `${SITE.customMinQty} pieces minimum`, sub: "Per design, embroidered or DTF" },
+  { badge: SITE.customLeadDays.replace(" to ", "–"), fs: 17, title: `${SITE.customLeadDays} days`, sub: "Production and tracked delivery" },
+  { badge: `${SITE.depositPercent}%`, fs: 22, title: `${SITE.depositPercent}% deposit to start`, sub: "Only after quote approval" },
   { badge: "Balance", fs: 13, title: "Balance before shipping", sub: "With photo proof and tracking" },
 ];
 
-export function OwnDesign() {
+export function OwnDesign({ site: SITE }: { site: Site }) {
   return (
     <section className="own" aria-labelledby="own-title">
       <div className="own__frame" />
@@ -140,7 +130,7 @@ export function OwnDesign() {
         </Link>
       </div>
       <ul className="facts">
-        {FACTS.map((f) => (
+        {facts(SITE).map((f) => (
           <li key={f.title} className="fact">
             <div className="fact__inner">
               <span className="fact__badge" style={{ fontSize: f.fs }}>{f.badge}</span>

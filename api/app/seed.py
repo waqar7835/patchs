@@ -1,4 +1,4 @@
-"""Sample catalog so the pages have something to show. Safe to run repeatedly."""
+"""Sample catalog for local development only. Safe to run repeatedly."""
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -34,7 +34,8 @@ def seed(db: Session) -> int:
         if db.scalar(select(Product).where(Product.slug == slug)):
             continue
         product = Product(
-            slug=slug, name=name, type=kind, image=image, active=True, category_id=cats[cat_slug].id
+            slug=slug, name=name, type=kind, image=image, active=True, category_id=cats[cat_slug].id,
+            price_gbp=499, price_usd=599, featured=True,
         )
         product.stock = [
             ProductStock(country="UK", quantity=100),

@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { Footer, Header, TopBar } from "@/components/Chrome";
 import { SignInForm } from "@/components/SignInForm";
 
-export const metadata: Metadata = { title: "Sign in | Patch Needle" };
+export const metadata: Metadata = { title: "Sign in" };
 
 export default function SignInPage() {
   return (

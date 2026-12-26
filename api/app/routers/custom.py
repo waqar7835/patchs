@@ -4,17 +4,19 @@ from datetime import date
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core import ratelimit
 from app.core.config import COUNTRIES, Settings, get_settings
 from app.db import get_db
 from app.deps import current_user
 from app.models import CustomRequest, User
-from app.services import payments
+from app.services import emails, mailer, payments
 from app.services.payments import StripeGateway, get_stripe
+from app.services.site import get_site
 
 router = APIRouter(tags=["custom"])
 
@@ -53,14 +55,14 @@ def request_out(r: CustomRequest) -> dict:
     }
 
 
-async def save_upload(file: UploadFile, settings: Settings) -> tuple[str, str]:
+def save_upload(file: UploadFile, settings: Settings) -> tuple[str, str]:
     name = file.filename or "artwork"
     ext = Path(name).suffix.lower()
     if ext not in ALLOWED_EXT:
         raise HTTPException(status_code=422, detail="Upload a PNG, JPG, SVG, AI or PDF file.")
     limit = settings.max_upload_mb * 1024 * 1024
     data = bytearray()
-    while chunk := await file.read(1024 * 1024):
+    while chunk := file.file.read(1024 * 1024):
         data.extend(chunk)
         if len(data) > limit:
             raise HTTPException(status_code=413, detail=f"File is larger than {settings.max_upload_mb} MB.")
@@ -77,10 +79,11 @@ async def save_upload(file: UploadFile, settings: Settings) -> tuple[str, str]:
 
 
 @router.post("/api/v1/requests", status_code=201)
-async def create_request(
+def create_request(
     user: Annotated[User, Depends(current_user)],
     db: Annotated[Session, Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings)],
+    background: BackgroundTasks,
     type: Annotated[Literal["embroidered", "dtf"], Form()],
     quantity: Annotated[int, Form()],
     country: Annotated[Literal["UK", "US"], Form()] = "UK",
@@ -91,13 +94,15 @@ async def create_request(
     notes: Annotated[str, Form(max_length=4000)] = "",
     artwork: Annotated[UploadFile | None, File()] = None,
 ) -> dict:
-    if quantity < settings.custom_min_qty:
-        raise HTTPException(status_code=422, detail=f"Minimum is {settings.custom_min_qty} pieces.")
+    ratelimit.check(f"request:{user.id}", 20, 3600)
+    site = get_site(db)
+    if quantity < site.custom_min_qty:
+        raise HTTPException(status_code=422, detail=f"Minimum is {site.custom_min_qty} pieces.")
     if quantity > 1_000_000:
         raise HTTPException(status_code=422, detail="Quantity is too large.")
     stored = original = None
     if artwork is not None and artwork.filename:
-        stored, original = await save_upload(artwork, settings)
+        stored, original = save_upload(artwork, settings)
     req = CustomRequest(
         number="CR-" + secrets.token_hex(3).upper(),
         user_id=user.id,
@@ -115,6 +120,7 @@ async def create_request(
     )
     db.add(req)
     db.commit()
+    background.add_task(mailer.deliver, emails.request_received(site, req, user.email))
     return request_out(req)
 
 
@@ -146,20 +152,41 @@ def my_request(
 
 @router.post("/api/v1/requests/{number}/cancel")
 def cancel_request(
-    number: str, user: Annotated[User, Depends(current_user)], db: Annotated[Session, Depends(get_db)]
+    number: str,
+    background: BackgroundTasks,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[Session, Depends(get_db)],
+    gw: Annotated[StripeGateway, Depends(get_stripe)],
 ) -> dict:
     req = _mine(db, user, number)
     if req.status not in {"submitted", "quoted", "approved"}:
         raise HTTPException(status_code=409, detail="This request can no longer be cancelled here.")
+    _close_payment_page(gw, req.deposit_session_id)
     req.status = "cancelled"
     db.commit()
+    background.add_task(mailer.deliver, emails.request_cancelled(get_site(db), req, user.email))
     return request_out(req)
+
+
+def _close_payment_page(gw: StripeGateway, session_id: str | None) -> None:
+    """Only one payment page may be open per payment, so nobody can pay twice or pay a cancelled request."""
+    if not session_id:
+        return
+    try:
+        still_unpaid = gw.expire_checkout(session_id)
+    except payments.NotConfigured:
+        return
+    except payments.PaymentError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    if not still_unpaid:
+        raise HTTPException(status_code=409, detail="Your payment is being confirmed. Please refresh in a moment.")
 
 
 def _pay(
     db: Session, req: CustomRequest, user: User, gw: StripeGateway, *, amount: int, label: str,
     kind: str, ship: bool,
 ) -> str:
+    _close_payment_page(gw, req.deposit_session_id if kind == "deposit" else req.balance_session_id)
     try:
         result = gw.create_checkout(
             currency=req.currency,
@@ -173,6 +200,8 @@ def _pay(
         )
     except payments.NotConfigured as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except payments.PaymentError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
     if kind == "deposit":
         req.deposit_session_id = result.session_id
     else:
@@ -193,7 +222,7 @@ def approve_quote(
     if req.status not in {"quoted", "approved"} or not req.deposit_minor:
         raise HTTPException(status_code=409, detail="There is no quote to approve yet.")
     req.status = "approved"
-    url = _pay(db, req, user, gw, amount=req.deposit_minor, label="30% deposit", kind="deposit", ship=False)
+    url = _pay(db, req, user, gw, amount=req.deposit_minor, label="Deposit", kind="deposit", ship=False)
     return {"checkout_url": url}
 
 
