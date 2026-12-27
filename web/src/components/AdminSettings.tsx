@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { major, minor, send, whole, type Run } from "@/lib/admin";
 import { api, post } from "@/lib/client";
-import { DEFAULT_LOGO } from "@/lib/site";
+import { DEFAULT_ICON, DEFAULT_LOGO } from "@/lib/site";
 import { PictureField } from "./PictureField";
 
 type From = { name: string; street1: string; street2: string; city: string; state: string; zip: string; email: string; phone: string };
@@ -92,7 +92,7 @@ export function SettingsTab({ run }: { run: Run }) {
           <h2 className="h3" style={{ marginTop: 0 }}>Brand</h2>
           <div className="adminform">{text("trading_name", "Business name", { required: true, maxLength: 80 })}</div>
           <PictureField label="Logo" hint="PNG, JPG or WebP. Used in the website header and in every email. Emails show it on a cream background." kind="logo" value={s.logo || DEFAULT_LOGO} onChange={(logo) => set({ logo })} onClear={s.logo ? () => set({ logo: "" }) : undefined} clearLabel="Use the original logo" />
-          <PictureField label="Browser icon" hint="A square picture, at least 256 pixels. Browsers can keep showing the old icon for a while." kind="icon" value={s.icon || "/images/icon.png"} onChange={(icon) => set({ icon })} onClear={s.icon ? () => set({ icon: "" }) : undefined} clearLabel="Use the original icon" />
+          <PictureField label="Browser icon" hint="A square picture, at least 256 pixels. Browsers can keep showing the old icon for a while." kind="icon" value={s.icon || DEFAULT_ICON} onChange={(icon) => set({ icon })} onClear={s.icon ? () => set({ icon: "" }) : undefined} clearLabel="Use the original icon" />
         </section>
 
         <section className="card">

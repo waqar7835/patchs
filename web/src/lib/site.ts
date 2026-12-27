@@ -28,7 +28,9 @@ export type Site = {
   maxDiscount: number;
 };
 
-export const DEFAULT_LOGO = "/images/logo.png";
+// Raise ?v= when replacing these files, or browsers keep showing the old picture.
+export const DEFAULT_LOGO = "/images/logo.png?v=2";
+export const DEFAULT_ICON = "/images/icon.png?v=2";
 
 export const DEFAULT_SITE: Site = {
   name: "Patch Needle",

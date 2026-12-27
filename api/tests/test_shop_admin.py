@@ -93,6 +93,19 @@ def test_upload_picture(admin, anon, kind, ext):
         assert Image.open(io.BytesIO(got.content)).size == (512, 512)
 
 
+@pytest.mark.parametrize("kind,size", [("logo", (200, 100)), ("icon", (512, 512))])
+def test_upload_trims_empty_border(admin, anon, kind, size):
+    img = Image.new("RGBA", (400, 400), (0, 0, 0, 0))
+    img.paste((212, 83, 30, 255), (100, 150, 300, 250))
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    r = admin.post("/api/v1/admin/media", data={"kind": kind}, files={"file": ("a.png", buf.getvalue(), "image/png")})
+    got = Image.open(io.BytesIO(anon.get(r.json()["url"]).content))
+    assert got.size == size
+    left, _, right, _ = got.convert("RGBA").getchannel("A").getbbox()
+    assert (left, right) == (0, size[0])
+
+
 def test_upload_picture_rules(admin, buyer, anon):
     svg = b"<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>"
     for data in (svg, b"", b"\x89PNG broken"):

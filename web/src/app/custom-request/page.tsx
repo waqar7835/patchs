@@ -3,7 +3,7 @@ import { SeoText } from "@/components/SeoText";
 import { pageMetadata } from "@/lib/seo";
 import Image from "next/image";
 import Link from "next/link";
-import { Footer, Header, TopBar } from "@/components/Chrome";
+import { Footer, Header } from "@/components/Chrome";
 import { RequestForm } from "@/components/RequestForm";
 import { getSite } from "@/lib/server";
 
@@ -29,7 +29,6 @@ export default async function CustomRequestPage() {
   const SITE = await getSite();
   return (
     <div className="page">
-      <TopBar />
       <Header active="custom" />
       <main id="main" className="request">
         <div className="request__left">

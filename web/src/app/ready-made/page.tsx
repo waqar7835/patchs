@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Footer, Header, TopBar } from "@/components/Chrome";
+import { Footer, Header } from "@/components/Chrome";
 import { ProductCard } from "@/components/ProductCard";
 import { JsonLd } from "@/components/JsonLd";
 import { SeoText } from "@/components/SeoText";
@@ -61,7 +61,6 @@ export default async function ReadyMadePage({ searchParams }: Props) {
   return (
     <div className="page">
       <JsonLd data={list} />
-      <TopBar />
       <Header active="ready" />
       <main id="main">
         <section className="pagehead">

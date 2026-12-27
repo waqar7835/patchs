@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Footer, Header, TopBar } from "@/components/Chrome";
+import { Footer, Header } from "@/components/Chrome";
 import { JsonLd } from "@/components/JsonLd";
 import { SeoText } from "@/components/SeoText";
 import { pageMetadata } from "@/lib/seo";
@@ -46,7 +46,6 @@ export default async function OurProcessPage() {
   return (
     <div className="page">
       <JsonLd data={faq} />
-      <TopBar />
       <Header active="process" />
       <main id="main">
         <section className="pagehead">

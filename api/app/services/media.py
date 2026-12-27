@@ -37,6 +37,12 @@ def save_image(data: bytes, kind: Kind) -> str:
     except (UnidentifiedImageError, OSError, ValueError, SyntaxError, Image.DecompressionBombError) as exc:
         raise HTTPException(status_code=422, detail="Upload a PNG, JPG or WebP picture.") from exc
 
+    if kind != "product":
+        # Drop the empty border, which makes a logo or browser icon look small. Ignore near-invisible pixels.
+        box = img.getchannel("A").point(lambda a: 255 if a > 10 else 0).getbbox()
+        if box:
+            img = img.crop(box)
+
     if kind == "product":
         img.thumbnail((1200, 1200))
         ext, options = "webp", {"quality": 86}

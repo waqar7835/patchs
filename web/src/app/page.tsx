@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Footer, Header, TopBar } from "@/components/Chrome";
+import { Footer, Header } from "@/components/Chrome";
 import { Hero, HowItWorks, OwnDesign, ReadyToShip, Tiers } from "@/components/Home";
 import { JsonLd } from "@/components/JsonLd";
 import { SeoText } from "@/components/SeoText";
@@ -22,16 +22,15 @@ export default async function HomePage() {
   const { country } = await getCountry();
   const featured = await getProducts(country, { featured: true });
   // Nothing promoted yet: show the newest patches, so the home page is never empty.
-  const products = featured.length ? featured : (await getProducts(country)).slice(0, 8);
+  const products = (featured.length ? featured : await getProducts(country)).slice(0, 4);
   return (
     <div className="page">
       <JsonLd data={organizationJsonLd(SITE)} />
       <JsonLd data={websiteJsonLd(SITE)} />
-      <TopBar />
       <Header active="home" />
       <main id="main">
         <Hero site={SITE} />
-        {products.length > 0 && <ReadyToShip site={SITE} products={products} />}
+        {products.length > 0 && <ReadyToShip products={products} />}
         <Tiers site={SITE} />
         <HowItWorks site={SITE} />
         <OwnDesign site={SITE} />
