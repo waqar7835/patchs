@@ -1,48 +1,22 @@
 import Link from "next/link";
 import { getSite } from "@/lib/server";
-import { CountryLabel, HeaderTools } from "./HeaderTools";
+import { CountryLabel, HeaderMenu, type NavKey } from "./HeaderMenu";
 import { Pic } from "./Pic";
-
-export type NavKey = "home" | "ready" | "process" | "track" | "custom" | null;
-
-export async function TopBar() {
-  const site = await getSite();
-  return (
-    <div className="topbar">
-      <span>{site.directDiscount > 0 ? `Order direct and save ${site.directDiscount}% on every ready-made patch` : "Order direct from the maker"}</span>
-      <span>Ready-made ships in {site.readyMadeLeadDays} days · Custom in {site.customLeadDays} days</span>
-    </div>
-  );
-}
 
 export async function Header({ active = null }: { active?: NavKey }) {
   const site = await getSite();
-  const link = (key: NavKey, href: string, label: string) => (
-    <Link
-      href={href}
-      className={active === key ? "nav__link--active" : undefined}
-      aria-current={active === key ? "page" : undefined}
-    >
-      {label}
-    </Link>
-  );
   return (
     <header className="header">
-      <Link href="/" className="header__logo" aria-label={`${site.name} home`}>
-        <Pic src={site.logo} alt={site.name} width={190} height={82} priority />
-      </Link>
-      <div className="header__right">
-        <HeaderTools />
-        <nav className="nav" aria-label="Main">
-          {link("home", "/", "Home")}
-          {link("ready", "/ready-made", "Ready-made")}
-          {link("process", "/our-process", "Our process")}
-          {link("track", "/track-order", "Track order")}
-          <Link href="/custom-request" className="nav__cta" aria-current={active === "custom" ? "page" : undefined}>
-            Start custom request
-          </Link>
-        </nav>
+      <div className="header__card">
+        <Link href="/" className="header__logo" aria-label={`${site.name} home`}>
+          <Pic src={site.logo} alt={site.name} width={190} height={82} priority />
+        </Link>
+        <HeaderMenu active={active} />
       </div>
+      <p className="header__promise">
+        <span>{site.directDiscount > 0 ? `Order direct and save ${site.directDiscount}% on every ready-made patch` : "Order direct from the maker"}</span>
+        <span>Ready-made ships in {site.readyMadeLeadDays} days · Custom in {site.customLeadDays} days</span>
+      </p>
     </header>
   );
 }

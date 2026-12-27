@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { Footer, Header, TopBar } from "@/components/Chrome";
+import { Footer, Header } from "@/components/Chrome";
 import type { Site } from "@/lib/site";
 
 const DEFAULT_UPDATED = "2026-12-18";
@@ -11,7 +11,6 @@ export function LegalPage({ title, site, children }: { title: string; site: Site
   });
   return (
     <div className="page">
-      <TopBar />
       <Header />
       <main id="main" className="narrow narrow--wide legal">
         <h1 className="pagehead__title pagehead__title--sm">{title}</h1>

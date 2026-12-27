@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AddToCart } from "@/components/AddToCart";
-import { Footer, Header, TopBar } from "@/components/Chrome";
+import { Footer, Header } from "@/components/Chrome";
 import { CountrySwitch } from "@/components/CountrySwitch";
 import { Paragraphs } from "@/components/LegalPage";
 import { Pic } from "@/components/Pic";
@@ -100,7 +100,6 @@ export default async function ProductPage({ params }: Props) {
   return (
     <div className="page">
       {jsonld.map((d, i) => <JsonLd key={i} data={d} />)}
-      <TopBar />
       <Header active="ready" />
       <main id="main">
         <nav className="crumbs" aria-label="Breadcrumb">

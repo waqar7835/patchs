@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Footer, Header, TopBar } from "@/components/Chrome";
+import { Footer, Header } from "@/components/Chrome";
 import { Overview } from "@/components/Overview";
 import { SeoText } from "@/components/SeoText";
 import { pageMetadata } from "@/lib/seo";
@@ -20,7 +20,6 @@ export default async function TrackOrderPage() {
   const SITE = await getSite();
   return (
     <div className="page">
-      <TopBar />
       <Header active="track" />
       <main id="main" className="narrow narrow--wide">
         <h1 className="pagehead__title pagehead__title--sm">Track your order</h1>

@@ -6,6 +6,7 @@ import "./globals.css";
 import { CountryGate } from "@/components/CountryGate";
 import { BASE_URL } from "@/lib/seo";
 import { getSite } from "@/lib/server";
+import { DEFAULT_ICON } from "@/lib/site";
 
 export async function generateMetadata(): Promise<Metadata> {
   const site = await getSite();
@@ -17,7 +18,7 @@ export async function generateMetadata(): Promise<Metadata> {
     // The icon uploaded in the back office, or the built-in one made from the logo emblem.
     icons: site.icon
       ? { icon: site.icon, apple: site.icon }
-      : { icon: ["/favicon.ico", "/images/icon.png"], apple: "/images/apple-icon.png" },
+      : { icon: ["/favicon.ico?v=2", DEFAULT_ICON], apple: "/images/apple-icon.png?v=2" },
   };
 }
 

@@ -1,13 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Footer, Header, TopBar } from "@/components/Chrome";
+import { Footer, Header } from "@/components/Chrome";
 
 export const metadata: Metadata = { title: "Page not found", robots: { index: false } };
 
 export default function NotFound() {
   return (
     <div className="page">
-      <TopBar />
       <Header />
       <main id="main" className="narrow">
         <h1 className="pagehead__title pagehead__title--sm">We could not find that page</h1>

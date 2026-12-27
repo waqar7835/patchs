@@ -51,7 +51,7 @@ def build(
     button: tuple[str, str] | None = None, quote: str = "", reply_to: str | None = None,
 ) -> Mail:
     brand = escape(site.trading_name)
-    logo = _url(site.logo or "/images/logo.png")
+    logo = _url(site.logo or "/images/logo.png?v=2")
     body = "".join(
         f'<p style="margin:0 0 14px;font-size:16px;line-height:1.6;color:{NAVY};">{escape(p)}</p>' for p in paragraphs
     )

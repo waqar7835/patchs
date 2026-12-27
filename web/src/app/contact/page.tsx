@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Footer, Header, TopBar } from "@/components/Chrome";
+import { Footer, Header } from "@/components/Chrome";
 import { ContactForm } from "@/components/ContactForm";
 import { JsonLd } from "@/components/JsonLd";
 import { SeoText } from "@/components/SeoText";
@@ -22,7 +22,6 @@ export default async function ContactPage() {
   return (
     <div className="page">
       <JsonLd data={{ "@context": "https://schema.org", "@type": "ContactPage", name: `Contact ${SITE.name}`, url: `${BASE_URL}/contact` }} />
-      <TopBar />
       <Header />
       <main id="main">
         <div className="request">

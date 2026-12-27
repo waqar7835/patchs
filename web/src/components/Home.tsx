@@ -1,60 +1,78 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ProductCard } from "./ProductCard";
-import type { Product, Site } from "@/lib/site";
-
-function Spark({ style }: { style: React.CSSProperties }) {
-  return (
-    <svg className="hero__spark" width="36" height="32" viewBox="0 0 44 38" style={style} aria-hidden="true">
-      <path d="M26 2L10 18h10L12 36 36 14H24z" />
-    </svg>
-  );
-}
+import { AddToCart } from "./AddToCart";
+import { Pic } from "./Pic";
+import { formatPrice, typeLabel, type Product, type Site } from "@/lib/site";
 
 export function Hero({ site: SITE }: { site: Site }) {
+  const facts = [
+    [SITE.customMinQty, "pieces minimum for custom"],
+    [SITE.customLeadDays, "days to make a custom run"],
+    [SITE.readyMadeLeadDays, "days for ready-made to ship"],
+  ];
   return (
     <section className="hero" aria-labelledby="hero-title">
-      <Image className="hero__bg hero__bg--machine" src="/images/machine.jpg" alt="" width={118} height={160} />
-      <Image className="hero__bg hero__bg--spools" src="/images/spools.jpg" alt="" width={118} height={190} />
-      <div className="hero__frame" />
-      <div className="hero__text">
-        <p className="hero__kicker">EMBROIDERED AND DTF PATCHES</p>
-        <h1 id="hero-title" className="hero__title">
-          Your artwork,<br />made into patches<br />you&apos;ll be proud of
-        </h1>
-        <p className="hero__copy">
-          Custom runs from {SITE.customMinQty} pieces in {SITE.customLeadDays} days.<br />
-          Get {SITE.directDiscount}% off ready-made patches when ordering direct.<br />
-          High-quality thread and DTF prints.
-        </p>
-        <div className="hero__actions">
-          <Link href="/custom-request" className="btn btn--primary">Start a custom request</Link>
-          <Link href="/ready-made" className="btn btn--ghost-light">Shop ready-made</Link>
+      <div className="hero__card">
+        <div className="hero__text">
+          <h1 id="hero-title" className="hero__title">Your artwork, made into patches you&apos;ll be proud of</h1>
+          <p className="hero__copy">
+            Custom embroidered and DTF patches from {SITE.customMinQty} pieces, or ready-made designs from just one.
+          </p>
+          <div className="hero__actions">
+            <Link href="/custom-request" className="btn hero__btn hero__btn--main">Start a custom request</Link>
+            <Link href="/ready-made" className="btn hero__btn">Shop ready-made</Link>
+          </div>
+        </div>
+        <div className="hero__media">
+          <Image className="hero__photo" src="/images/hero-workshop.webp" alt="Sewing bench with thread, denim and finished patches" width={1124} height={788} sizes="(max-width: 900px) 100vw, 580px" quality={90} priority />
+          <Image className="hero__patch" src="/images/hero-eagle.webp" alt="Embroidered eagle patch" width={696} height={696} sizes="200px" quality={90} priority />
         </div>
       </div>
-      <div className="hero__cluster" role="img" aria-label="Three sample embroidered patches: Rose, Bolt and Eagle">
-        <Image className="hero__patches" src="/images/cluster.png" alt="" width={592} height={822} priority />
-        <Spark style={{ left: 350, top: 60, transform: "rotate(18deg)" }} />
-        <Spark style={{ left: 380, top: 470, width: 30, height: 26, transform: "rotate(-14deg)" }} />
-      </div>
+      <ul className="hero__facts">
+        {facts.map(([value, label]) => <li key={label}><strong>{value}</strong> {label}</li>)}
+      </ul>
     </section>
   );
 }
 
-export function ReadyToShip({ site: SITE, products }: { site: Site; products: Product[] }) {
+/** Up to four patches, shown as shop tags hanging from a wooden rail. */
+export function ReadyToShip({ products }: { products: Product[] }) {
   return (
-    <section id="ready-made" aria-labelledby="ready-title">
-      <div className="section-head">
+    <section id="ready-made" className="ready" aria-labelledby="ready-title">
+      <div className="ready__head">
         <h2 id="ready-title" className="h2">Ready to ship</h2>
-        <p className="section-head__note">
-          From 1 piece, {SITE.directDiscount}% off, rising to {SITE.maxDiscount}% as your cart grows. Mixed designs all count.
-        </p>
+        <Link href="/ready-made" className="ready__all">
+          See all ready-made patches
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+        </Link>
       </div>
-      <ul className="products">
-        {products.map((p) => <ProductCard key={p.slug} product={p} heading="h3" />)}
+      <ul className="rail">
+        {products.map((p) => <HangTag key={p.slug} product={p} />)}
       </ul>
-      <div className="see-all"><Link href="/ready-made">See all ready-made patches →</Link></div>
     </section>
+  );
+}
+
+function HangTag({ product: p }: { product: Product }) {
+  const href = `/ready-made/${p.slug}`;
+  return (
+    <li className="hangtag">
+      <svg className="hangtag__string" width="60" height="62" viewBox="0 0 60 62" aria-hidden="true"><path d="M23 0V12L30 54L37 12V0" /></svg>
+      <div className="hangtag__card">
+        {/* The name below is the link people hear; this one is only a bigger click area. */}
+        <Link href={href} tabIndex={-1} aria-hidden="true">
+          <Pic className="hangtag__img" src={p.image} alt="" width={280} height={320} />
+        </Link>
+        <h3 className="hangtag__name"><Link href={href}>{p.name}</Link></h3>
+        <div className="hangtag__buy">
+          <div>
+            {p.price !== null && <strong className="hangtag__price">{formatPrice(p.price, p.currency)}</strong>}
+            <span className="hangtag__type">{typeLabel(p.type)}</span>
+          </div>
+          <AddToCart product={p} compact buyNow={false} />
+        </div>
+      </div>
+    </li>
   );
 }
 
